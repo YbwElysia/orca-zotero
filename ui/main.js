@@ -601,17 +601,50 @@ async function loadTree(wanted) {
   ready = true
   return true
 }
-// Reconcile the tree when returning from Zotero, without closing a PDF or write dialog.
+// Reconcile the tree and item list when returning from Zotero or remote writes, without interrupting reading.
 let reconciling = false
+let lastListSync = 0
 async function syncTree() {
   if (!ready || reconciling || document.hidden || $('dialog[open]')) return
   const id = epoch
   reconciling = true
   try {
     const data = await call('collections')
-    if (id !== epoch || $('dialog[open]') || JSON.stringify(data) === treeSignature) return
-    applyTree(data, selected)
-    await search()
+    if (id !== epoch || $('dialog[open]')) return
+    if (JSON.stringify(data) !== treeSignature) {
+      applyTree(data, selected)
+      await search()
+      return
+    }
+    if (!$('#reader').hidden || Date.now() - lastListSync < 1500) return
+    lastListSync = Date.now()
+    const currentSearch = searchId
+    const requested = table.visible()
+    const result = await call('list', {
+      enriched: true,
+      columns: requested,
+      start,
+      collection: selected,
+      descendants: subfolders(),
+      search: $('#query').value.trim(),
+      tag: $('#tag').value.trim(),
+      sort: $('#sort').value,
+      recent: recentOn,
+      direction,
+    })
+    if (id !== epoch || currentSearch !== searchId || $('dialog[open]') || !$('#reader').hidden) return
+    if (result.total !== total || JSON.stringify(result.items) !== JSON.stringify(rows)) {
+      const top = $('#itemTable').scrollTop
+      rows = result.items
+      total = result.total
+      if (!recentOn && !selected && !$('#query').value && !$('#tag').value && libraryTotal !== total) {
+        libraryTotal = total
+        renderTree()
+      }
+      view.tags(rows, result.scopedTags)
+      renderRows()
+      $('#itemTable').scrollTop = top
+    }
   } catch (e) {
     if (id === epoch) report(tr('目录更新失败：', 'Could not refresh collections: ') + e.message)
   } finally {
@@ -774,6 +807,19 @@ function syncRowSelection() {
     row.setAttribute('aria-selected', String(selectedRow))
   }
 }
+function renderFileCell(cell, item) {
+  cell.replaceChildren()
+  if (!item.pdf) return
+  const shortcut = button(
+    cell,
+    '',
+    run(() => readItem(item)),
+  )
+  shortcut.append(icon('pdf'))
+  shortcut.setAttribute('aria-label', tr('打开 PDF', 'Open PDF'))
+  shortcut.className = 'pdfShortcut'
+  shortcut.title = tr('打开 PDF', 'Open PDF')
+}
 function renderRows() {
   const list = $('#items')
   list.replaceChildren()
@@ -798,13 +844,7 @@ function renderRows() {
     const file = document.createElement('td')
     table.renderRow(row, item, cell, file)
     const read = run(() => readItem(item))
-    if (item.pdf) {
-      const shortcut = button(file, '', read)
-      shortcut.append(icon('pdf'))
-      shortcut.setAttribute('aria-label', tr('打开 PDF', 'Open PDF'))
-      shortcut.className = 'pdfShortcut'
-      shortcut.title = tr('打开 PDF', 'Open PDF')
-    }
+    renderFileCell(file, item)
     row.onclick = (e) => {
       if (!e.target.closest('button')) {
         btn.focus({ preventScroll: true })
@@ -1131,6 +1171,17 @@ async function detail(key) {
   const data = await call('detail', { key, enriched: true })
   if (id !== detailId) return
   record = data
+  const listItem = rows.find((r) => r.key === data.item.key)
+  if (listItem) {
+    const hasPdf = Array.isArray(data.files) && data.files.length > 0
+    const fileCell = document.querySelector(
+      `#items tr[data-key="${listItem.key}"] td[data-column="pdf"]`,
+    )
+    if (listItem.pdf !== hasPdf || (fileCell && Boolean(fileCell.querySelector('.pdfShortcut')) !== hasPdf)) {
+      listItem.pdf = hasPdf
+      if (fileCell) renderFileCell(fileCell, listItem)
+    }
+  }
   $('#markdown').disabled = true
   $('#detail').hidden = false
   $('main').classList.add('chosen')

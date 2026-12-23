@@ -745,7 +745,17 @@
         await $('[data-sort=title]').onclick()
         assert(query.direction === 'desc', 'reverse sorting')
         assert(!$('#items input') && $('#viewCount').textContent.includes('3'), 'initial toolbar')
+        // If an item initially loaded without a PDF and later gained one externally, opening its
+        // detail syncs the attachment icon in the table row immediately.
+        item.pdf = false
+        await $('[data-sort=title]').onclick()
+        assert(!$('#items tr[data-key=PAPER001] .pdfShortcut'), 'pdf icon should start absent')
         await $('#items button').onclick()
+        assert(
+          $('#items tr[data-key=PAPER001] td[data-column=pdf] .pdfShortcut'),
+          'detail() did not sync newly attached PDF icon into table row',
+        )
+        item.pdf = true
         assert(
           !$('#notes') &&
             !$('#addNote') &&
@@ -1191,7 +1201,7 @@
         const area = '#railMarks article[data-key=AREA0001]'
         assert(!$(area + ' .redrawMark'), 'redrawMark button should be removed')
         $('#region').click()
-        await until(() => surface.classList.contains('region'), 'region capture mode')
+        await until(() => surface.classList.contains('region') && page(4)?.querySelector('.layer'), 'region capture mode')
         const layer = page(4).querySelector('.layer'),
           bbox = layer.getBoundingClientRect()
         layer.setPointerCapture = () => {}
