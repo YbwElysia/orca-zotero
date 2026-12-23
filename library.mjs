@@ -1,6 +1,8 @@
 import { open, realpath } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { readingBridge } from './reading.mjs'
+import { listSshHosts, readingBridge } from './reading.mjs'
+import { createBridgeController } from './bridge/control.mjs'
+import { uploadCaptureOverSsh } from './bridge/ssh.mjs'
 import { styleSettings, saveStyleSettings } from './style.mjs'
 import { createHeadlessManager, createAuthStore } from './zotero-headless.mjs'
 import { viewSettings } from './view-settings.mjs'
@@ -626,6 +628,9 @@ export default function activate(orca) {
   process.once('SIGTERM', cleanupHeadless)
   process.once('SIGINT', cleanupHeadless)
 
+  const bridge = createBridgeController({ listHosts: listSshHosts })
+  bridge.ensureLocalEntry()
+
   const dispatch = client(fetch, {
       authStore,
       isHeadless: () => headless.isManagedRunning(),
@@ -633,7 +638,21 @@ export default function activate(orca) {
         activeWrites = Math.max(0, activeWrites + delta)
       },
     }),
-    reading = readingBridge()
+    reading = readingBridge(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      async (envId, base64Png, signal) => {
+        const alias = await bridge.resolveSshAliasForEnvironment(envId, signal)
+        if (!alias)
+          throw Error('未找到与该远程环境匹配的 SSH 主机，请在「设置 → 远程 SSH」选择对应 SSH 主机。')
+        return uploadCaptureOverSsh(alias, base64Png, { signal })
+      },
+    )
   orca.panels.handle('zotero', async (q, caller) => {
     try {
       const permission = await access(q, caller)
@@ -641,6 +660,7 @@ export default function activate(orca) {
       if (q.op === 'importChat') return await importChat(q, caller)
       if (q.op === 'styleSettings') return await styleSettings()
       if (q.op === 'saveStyleSettings') return await saveStyleSettings(q)
+      if (q.op?.startsWith('bridge')) return await bridge.handle(q, caller)
       if (q.op === 'headlessStatus') return await headless.status()
       if (q.op === 'headlessSave') {
         await headless.saveSettings(q.settings)
@@ -660,6 +680,11 @@ export default function activate(orca) {
           ...q,
           colorName: tag ? palette.find((c) => c.color === q.color?.toLowerCase())?.name : undefined,
         }
+      }
+      if (q.op === 'connect') {
+        const connected = await dispatch(q, caller)
+        void bridge.maybeAutoConnect()
+        return connected
       }
       return q.op?.startsWith('reading') ? await reading(q, caller) : await dispatch(q, caller)
     } catch (e) {

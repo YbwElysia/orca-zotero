@@ -92,8 +92,31 @@ const errors = new Map(
     '请选择有效的 PDF': 'Select a valid PDF.',
     '仅支持个人文库导入': 'Import is only supported for your personal library.',
     '截图无效或超过 6 MiB': 'The screenshot is invalid or larger than 6 MiB.',
-    '截图解释仅支持本机 Orca 对话（远程主机无法读取本机截图），请在「对话设置」选择本机对话':
-      'Area screenshot explanations require a local Orca chat (remote hosts cannot read local screenshot files). Choose This device in Chat Settings.',
+    '远程截图上传不可用，请先在「设置 → 远程 SSH」配置并连接对应的 SSH 主机':
+      'Remote screenshot upload is unavailable. Configure and connect the SSH host under Settings → Remote SSH first.',
+    '未找到与该远程环境匹配的 SSH 主机，请在「设置 → 远程 SSH」选择对应 SSH 主机。':
+      'No SSH host matched this remote environment. Select the matching SSH host under Settings → Remote SSH.',
+    'SSH 主机名无效，请检查 Orca 中配置的 SSH 别名':
+      'Invalid SSH host alias. Check the SSH alias configured in Orca.',
+    'SSH 主机指纹未确认，请先在终端手工 ssh 连接一次并信任主机密钥。':
+      'SSH host key is not trusted yet. Connect once in a terminal to verify and save the host key.',
+    'SSH 免密认证失败，请确认本机密钥可无密码登录该主机。':
+      'SSH key authentication failed. Ensure passwordless SSH login works for this host.',
+    'SSH 无法解析该主机名，请确认它与 ~/.ssh/config 中的 Host 别名一致。':
+      'SSH could not resolve this host alias. Check that it matches a Host entry in ~/.ssh/config.',
+    'SSH 连接超时或被拒绝，请检查网络或 Orca SSH 连接状态。':
+      'SSH connection timed out or was refused. Check your network and Orca SSH status.',
+    '远程主机缺少 python3，无法运行 Zotero 桥接技能。':
+      'python3 is not available on the remote host to run the Zotero bridge skill.',
+    'SSH 操作超时，请检查远程主机连接。': 'SSH operation timed out. Check the remote host connection.',
+    'SSH 操作已取消。': 'SSH operation cancelled.',
+    '正在处理远程 SSH 连接，请稍候…': 'Remote SSH action already in progress. Please wait…',
+    '请确认连接远程 SSH 主机': 'Confirm connecting to the remote SSH host.',
+    '请确认同步远程技能': 'Confirm syncing the remote skill.',
+    '请确认安装本机 Zotero 技能': 'Confirm installing the local Zotero skill.',
+    '请在远程 SSH 设置中确认保存': 'Confirm saving in Remote SSH settings.',
+    '远程截图上传失败': 'Failed to upload screenshot to the remote host.',
+    '远程截图返回路径无效': 'Remote screenshot upload returned an invalid path.',
     '请至少保留 1 个有效颜色（最多 24 个）': 'Keep between 1 and 24 valid colors.',
     'Zotero 可执行文件路径无效，请选择 zotero 或 zotero.exe':
       'Invalid Zotero executable path. Select zotero or zotero.exe.',

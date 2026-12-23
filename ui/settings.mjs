@@ -29,11 +29,19 @@ const permissionOptions = [
     '读取所选对话最近的消息，提取 DOI / arXiv 作为导入候选。',
     'Read recent messages from the selected chat to find DOI / arXiv import candidates.',
   ],
+  [
+    'remoteBridge',
+    '允许远程 SSH 只读访问文库',
+    'Allow remote SSH read-only library access',
+    '允许已连接的 Orca SSH 主机上的 Agent 只读检索本机 Zotero 文库、阅读 PDF 正文与标注，以及在远程对话中使用截图解释。',
+    'Allow agents on your connected Orca SSH host to read your local Zotero library, PDF text and annotations, and upload area screenshots to remote chats.',
+  ],
 ]
 
 const sections = [
   ['general', '阅读与缓存', 'Reading & Cache'],
   ['chat', '对话与模型', 'Chat & Models'],
+  ['remote', '远程 SSH', 'Remote SSH'],
   ['colors', '标注颜色', 'Annotation Colors'],
   ['headless', 'Zotero 后台', 'Zotero Headless'],
   ['permissions', '插件权限', 'Plugin Permissions'],
@@ -166,6 +174,262 @@ export function createSettings({
     )
   }
 
+  async function renderRemote(pane) {
+    const note = el(
+      pane,
+      'p',
+      'sc-note',
+      t(
+        '通过本机 SSH 桥接把本地 Zotero 只读能力同步给 Orca 匹配的远程 SSH 主机，无需 Zotero 云端即可让远程对话与本机一样检索文库、读取 PDF 正文和标注。',
+        'Bridge read-only access from your local Zotero to an Orca-matched SSH host over OpenSSH—no Zotero Cloud required. Remote chats can search your library, read PDF text and annotations, and receive area screenshots just like local chats.',
+      ),
+    )
+    const status = el(pane, 'p', 'sc-status', t('正在读取 Orca SSH 主机…', 'Loading Orca SSH hosts…'))
+    status.setAttribute('role', 'status')
+    const content = el(pane, 'div', 'sc-remote-body')
+
+    const formatHostLabel = (h) => {
+      const parts = [h.name]
+      if (h.platform) parts.push(h.platform)
+      if (h.environmentId) parts.push(t('Orca 已配对', 'Orca paired'))
+      parts.push(h.connected ? t('已连接', 'connected') : t('未连接', 'offline'))
+      return parts.join(' · ')
+    }
+
+    const paint = (data) => {
+      if (!pane.isConnected) return
+      content.replaceChildren()
+      const hosts = Array.isArray(data.hosts) ? data.hosts : []
+      const cfg = data.config || {}
+      const state = data.status || 'offline'
+
+      const badge = el(null, 'span', `sc-pill is-${state}`)
+      badge.textContent =
+        state === 'online'
+          ? t(`已连接 · ${data.activeHost || data.activeAlias}`, `Online · ${data.activeHost || data.activeAlias}`)
+          : state === 'connecting'
+            ? t('正在连接…', 'Connecting…')
+            : state === 'failed'
+              ? t('连接失败', 'Failed')
+              : t('未连接', 'Offline')
+      const refreshBtn = actionButton(t('刷新', 'Refresh'), () => load())
+      const topControls = el(null, 'div', 'sc-inline')
+      topControls.append(badge, refreshBtn)
+      row(
+        content,
+        t('桥接状态', 'Bridge status'),
+        data.error ||
+          (state === 'online'
+            ? t(
+                '远程主机上的 Agent 可直接通过 zotero-local 技能只读访问本机 Zotero。',
+                'Agents on this SSH host can read your local Zotero via the zotero-local skill.',
+              )
+            : t(
+                '仅在本机与所选主机间建立只读 SSH 通道，不转发端口，不上传 Zotero 密钥。',
+                'Establishes a private read-only SSH stdio channel; no port forwarding or Zotero tokens are shared.',
+              )),
+        topControls,
+      )
+
+      const select = el(null, 'select', 'sc-input sc-wide')
+      select.id = 'remoteSshSelect'
+      select.setAttribute('aria-label', t('Orca 匹配的 SSH 主机', 'Orca-matched SSH host'))
+      select.add(
+        new Option(
+          hosts.length
+            ? t('选择 Orca SSH 主机…', 'Select an Orca SSH host…')
+            : t('未检测到 Orca SSH 主机（可下方手填别名）', 'No Orca SSH hosts found (enter alias below)'),
+          '',
+        ),
+      )
+      for (const h of hosts) select.add(new Option(formatHostLabel(h), h.id))
+
+      const matched =
+        hosts.find((h) => cfg.hostId && h.id === cfg.hostId) ||
+        hosts.find((h) => cfg.sshAlias && h.name === cfg.sshAlias) ||
+        hosts.find((h) => h.connected && h.environmentId) ||
+        hosts.find((h) => h.connected) ||
+        hosts[0] ||
+        null
+      if (matched) select.value = matched.id
+
+      const aliasInput = el(null, 'input', 'sc-input sc-wide')
+      aliasInput.id = 'remoteSshAlias'
+      aliasInput.type = 'text'
+      aliasInput.spellcheck = false
+      aliasInput.autocomplete = 'off'
+      aliasInput.placeholder = t('例如 ~/.ssh/config 中的 Host 别名', 'Host alias in ~/.ssh/config')
+      aliasInput.setAttribute('aria-label', t('SSH 主机别名', 'SSH host alias'))
+      aliasInput.value = cfg.sshAlias || matched?.name || ''
+
+      const currentTarget = () => {
+        const chosen = hosts.find((h) => h.id === select.value) || null
+        return {
+          hostId: chosen?.id || '',
+          hostName: chosen?.name || aliasInput.value.trim(),
+          sshAlias: aliasInput.value.trim() || chosen?.name || '',
+          environmentId: chosen?.environmentId || '',
+        }
+      }
+
+      const routeChatBtn = actionButton(t('用于对话与解释', 'Use for Chat & Explain'), () => {
+        const target = currentTarget()
+        dialog?.close()
+        openChat(target.environmentId || undefined)
+      })
+      const syncRouteBtn = () => {
+        const chosen = hosts.find((h) => h.id === select.value)
+        routeChatBtn.hidden = !chosen?.environmentId
+      }
+
+      select.onchange = () => {
+        const chosen = hosts.find((h) => h.id === select.value)
+        if (chosen) aliasInput.value = chosen.name
+        syncRouteBtn()
+      }
+      syncRouteBtn()
+
+      row(
+        content,
+        t('Orca 匹配的 SSH 主机', 'Orca-matched SSH host'),
+        t(
+          '自动同步当前在 Orca 中配置的 SSH 目标，优先显示已配对且在线的主机。',
+          'Discovered dynamically from Orca’s configured SSH targets, with connected paired hosts first.',
+        ),
+        select,
+      )
+
+      row(
+        content,
+        t('SSH 主机别名', 'SSH host alias'),
+        t(
+          '默认与所选 Orca SSH 名称一致；若与本机 ~/.ssh/config 的 Host 别名不同可手动修改。',
+          'Defaults to the selected Orca SSH name; edit if your ~/.ssh/config Host alias differs.',
+        ),
+        aliasInput,
+      )
+
+      const runBridge = async (op, extra = {}, busyText = '') => {
+        status.textContent = busyText
+        for (const btn of content.querySelectorAll('button, input, select')) btn.disabled = true
+        try {
+          const next = await call(op, extra)
+          status.textContent = ''
+          paint(next)
+          if (op === 'bridgeStart' && next.status === 'online')
+            report?.(t(`已连接远程 SSH：${next.activeHost || next.activeAlias}`, `Connected remote SSH: ${next.activeHost || next.activeAlias}`))
+          else if (op === 'bridgeSyncSkill')
+            report?.(t('已同步远程 zotero-local 技能。', 'Synced remote zotero-local skill.'))
+          else if (op === 'bridgeInstallLocalSkill')
+            report?.(t('已安装/更新本机 zotero-local 技能。', 'Installed/updated local zotero-local skill.'))
+        } catch (e) {
+          status.textContent = e.message
+          for (const btn of content.querySelectorAll('button, input, select')) btn.disabled = false
+        }
+      }
+
+      const actions = el(null, 'div', 'sc-inline sc-wrap')
+      if (state === 'online' || state === 'connecting') {
+        const stopBtn = actionButton(t('断开连接', 'Disconnect'), () =>
+          runBridge('bridgeStop', {}, t('正在断开远程 SSH…', 'Disconnecting remote SSH…')),
+        )
+        actions.append(stopBtn)
+      } else {
+        const startBtn = actionButton(t('连接并同步技能', 'Connect & sync skill'), () =>
+          runBridge(
+            'bridgeStart',
+            { ...currentTarget(), syncSkill: true, confirm: true },
+            t('正在同步远程技能并建立 SSH 桥接…', 'Syncing remote skill and connecting over SSH…'),
+          ),
+        )
+        startBtn.classList.add('accent')
+        actions.append(startBtn)
+      }
+      const syncBtn = actionButton(t('同步远程技能', 'Sync remote skill'), () =>
+        runBridge(
+          'bridgeSyncSkill',
+          { ...currentTarget(), confirm: true },
+          t('正在向远程主机同步 zotero-local 技能…', 'Syncing zotero-local skill to remote host…'),
+        ),
+      )
+      actions.append(syncBtn, routeChatBtn)
+      row(
+        content,
+        t('连接与远程技能', 'Connection & remote skill'),
+        cfg.installedPaths?.length
+          ? t(
+              `已自动同步到远程技能目录（${cfg.installedPaths.length} 处）：~/.agents/skills/zotero-local 等。`,
+              `Synced to ${cfg.installedPaths.length} remote skill directory(ies), including ~/.agents/skills/zotero-local.`,
+            )
+          : t(
+              '连接时会自动把只读 zotero-local 技能安装到远程主机的 ~/.agents、~/.claude、~/.codex、~/.gemini 技能目录。',
+              'Connecting automatically installs the read-only zotero-local skill into ~/.agents and existing ~/.claude, ~/.codex, and ~/.gemini skill folders on the remote host.',
+            ),
+        actions,
+      )
+
+      const autoBox = el(null, 'input', 'sc-check')
+      autoBox.id = 'remoteAutoConnect'
+      autoBox.type = 'checkbox'
+      autoBox.checked = cfg.autoConnect === true
+      autoBox.setAttribute('aria-label', t('启动时自动连接所选 SSH 主机', 'Auto-connect selected SSH host'))
+      autoBox.onchange = () =>
+        runBridge('bridgeSave', {
+          config: { ...currentTarget(), autoConnect: autoBox.checked },
+          confirm: true,
+        })
+      row(
+        content,
+        t('打开插件时自动连接', 'Auto-connect on open'),
+        t(
+          '若所选 SSH 主机在 Orca 中已连接，打开 Zotero 插件时自动恢复只读桥接。',
+          'Automatically reconnect the read-only bridge on plugin open when the chosen SSH host is connected in Orca.',
+        ),
+        autoBox,
+      )
+
+      const localInstalled = data.localSkill?.installed === true
+      const localBtn = actionButton(
+        localInstalled ? t('更新本机技能', 'Update local skill') : t('安装本机技能', 'Install local skill'),
+        () =>
+          runBridge(
+            'bridgeInstallLocalSkill',
+            { confirm: true },
+            t('正在安装本机 zotero-local 技能…', 'Installing local zotero-local skill…'),
+          ),
+      )
+      row(
+        content,
+        t('本机 Agent 技能', 'Local agent skill'),
+        localInstalled
+          ? t(
+              '已在本机安装 zotero-local，本机与远程对话使用完全一致的只读查询技能。',
+              'zotero-local is installed locally so local and remote chats share the exact same read-only Zotero skill.',
+            )
+          : t(
+              '安装后，本机 Agent 也能像远程主机一样直接查询 Zotero 文库、PDF 正文和标注。',
+              'Install so local agents can query your Zotero library, PDF text and annotations identically to remote hosts.',
+            ),
+        localBtn,
+      )
+    }
+
+    async function load() {
+      status.textContent = t('正在读取 Orca SSH 主机…', 'Loading Orca SSH hosts…')
+      try {
+        const data = await call('bridgeStatus')
+        if (!pane.isConnected) return
+        status.textContent = ''
+        note.after(status)
+        paint(data)
+      } catch (e) {
+        if (pane.isConnected) status.textContent = e.message
+      }
+    }
+
+    await load()
+  }
+
   function renderColors(pane) {
     row(
       pane,
@@ -269,7 +533,10 @@ export function createSettings({
       el(pane, 'h3', 'sc-title', t(label[1], label[2]))
       if (id === 'general') renderGeneral(pane)
       else if (id === 'chat') renderChat(pane)
-      else if (id === 'colors') renderColors(pane)
+      else if (id === 'remote') {
+        await renderRemote(pane)
+        if (token !== shown) return
+      } else if (id === 'colors') renderColors(pane)
       else if (id === 'headless') renderHeadless(pane)
       else if (id === 'permissions') {
         await renderPermissions(pane)

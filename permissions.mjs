@@ -8,6 +8,7 @@ const defaults = Object.freeze({
   uploadAttachments: true,
   sendModelsAndChat: true,
   importChat: true,
+  remoteBridge: true,
 })
 const legacyKeys = new Set(['remoteSharing', 'remoteProposals'])
 const messages = {
@@ -23,6 +24,10 @@ const messages = {
   importChat: [
     '插件权限已禁用对话导入预览。',
     'Chat import previews are disabled in plugin permissions.',
+  ],
+  remoteBridge: [
+    '插件权限已禁用远程 SSH 文库访问。',
+    'Remote SSH library access is disabled in plugin permissions.',
   ],
   invalid: [
     '只能在本机面板确认更改插件权限。',
@@ -44,6 +49,7 @@ const writeOps = new Set([
   'update',
 ])
 const sendOps = new Set(['readingSend', 'readingPaperChat', 'readingSendImage'])
+const bridgeWriteOps = new Set(['bridgeStart', 'bridgeSyncSkill'])
 const valid = (value, allowLegacy = false) =>
   value &&
   typeof value === 'object' &&
@@ -103,6 +109,7 @@ export function createPermissions({ file = join(homedir(), '.orca-zotero', 'perm
     if (op === 'stagePDF' || op === 'attachPDF' || (op === 'importPaper' && q.pdf != null))
       await requireAllowed(['uploadAttachments'], lang)
     if (sendOps.has(op)) await requireAllowed(['sendModelsAndChat'], lang)
+    if (bridgeWriteOps.has(op)) await requireAllowed(['remoteBridge'], lang)
     if (op === 'importChat' && q.source !== 'paste') await requireAllowed(['importChat'], lang)
   }
   return { access, requireAllowed }

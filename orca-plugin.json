@@ -3,7 +3,7 @@
   "id": "zotero",
   "name": "Zotero for Orca",
   "description": "Browse your local Zotero library, read and annotate PDFs, and translate or explain passages with your own AI model, without leaving Orca.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": { "name": "YbwElysia", "url": "https://github.com/YbwElysia" },
   "repository": "https://github.com/YbwElysia/orca-zotero",
   "homepage": "https://github.com/YbwElysia/orca-zotero",

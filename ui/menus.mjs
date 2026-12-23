@@ -258,6 +258,7 @@ export function libraryMenus({ appearance, home, tabs, current, controls }) {
           item(t('设置…', 'Settings…'), c.settings),
           null,
           item(t('对话', 'Chat'), click('#settingsButton')),
+          item(t('远程 SSH…', 'Remote SSH…'), c.remote),
           item(t('Zotero 后台托管…', 'Zotero Headless…'), c.headless),
           item(t('标注颜色…', 'Annotation Colors…'), c.palette),
           item(t('权限设置', 'Permissions'), c.permissions),

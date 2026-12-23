@@ -35,6 +35,7 @@ test('permissions default to existing access; only confirmed local panel changes
     save({ uploadAttachments: false }),
     save({ sendModelsAndChat: false }),
     save({ importChat: false }),
+    save({ remoteBridge: false }),
   ])
   for (const op of [
     'mark',
@@ -61,6 +62,9 @@ test('permissions default to existing access; only confirmed local panel changes
     await assert.rejects(access({ op }, panel), /模型和对话发送/)
   await assert.rejects(access({ op: 'importChat', source: 'chat' }, panel), /对话导入预览/)
   assert.equal(await access({ op: 'importChat', source: 'paste' }, panel), undefined)
+  for (const op of ['bridgeStart', 'bridgeSyncSkill'])
+    await assert.rejects(access({ op, lang: 'en' }, panel), /Remote SSH library access is disabled/)
+  assert.equal(await access({ op: 'bridgeStop', lang: 'en' }, panel), undefined)
   for (const op of ['list', 'detail', 'readingPreferences'])
     assert.equal(await access({ op }, panel), undefined)
   assert.deepEqual((await load()).permissions, JSON.parse(await readFile(file, 'utf8')))
@@ -85,6 +89,7 @@ test('legacy permission files load cleanly without remote bridge keys; corrupt f
     uploadAttachments: false,
     sendModelsAndChat: true,
     importChat: true,
+    remoteBridge: true,
   })
   await assert.rejects(requireAllowed(['uploadAttachments'], 'en'), /Attachment uploads are disabled/)
   await writeFile(file, '{')

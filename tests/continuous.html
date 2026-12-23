@@ -125,7 +125,33 @@
               uploadAttachments: true,
               sendModelsAndChat: true,
               importChat: true,
+              remoteBridge: true,
             },
+          },
+          bridgeStatus: {
+            status: 'offline',
+            activeAlias: '',
+            activeHost: '',
+            error: '',
+            config: {
+              hostId: '',
+              hostName: '',
+              sshAlias: '',
+              environmentId: '',
+              autoConnect: false,
+              installedPaths: [],
+            },
+            hosts: [
+              {
+                id: 'ssh-lab-1',
+                name: 'lab-ssh',
+                connected: true,
+                environmentId: 'env-remote-1',
+                environmentName: 'lab-ssh',
+                platform: 'linux',
+              },
+            ],
+            localSkill: { installed: false, path: '' },
           },
           importChat: { candidates: [{ title: 'Example', doi: '10.1234/example' }] },
           columns: {
@@ -342,6 +368,41 @@
                 }
                 return sample.headlessStatus
               }
+              if (q.op === 'bridgeStart') {
+                sample.bridgeStatus = {
+                  ...sample.bridgeStatus,
+                  status: 'online',
+                  activeAlias: q.sshAlias,
+                  activeHost: q.hostName || q.sshAlias,
+                  config: {
+                    ...sample.bridgeStatus.config,
+                    hostId: q.hostId || '',
+                    hostName: q.hostName || '',
+                    sshAlias: q.sshAlias || '',
+                    environmentId: q.environmentId || '',
+                    installedPaths: ['/home/u/.agents/skills/zotero-local'],
+                  },
+                }
+                return sample.bridgeStatus
+              }
+              if (q.op === 'bridgeStop') {
+                sample.bridgeStatus = { ...sample.bridgeStatus, status: 'offline', activeAlias: '', activeHost: '' }
+                return sample.bridgeStatus
+              }
+              if (q.op === 'bridgeSave') {
+                sample.bridgeStatus = {
+                  ...sample.bridgeStatus,
+                  config: { ...sample.bridgeStatus.config, ...(q.config || {}) },
+                }
+                return sample.bridgeStatus
+              }
+              if (q.op === 'bridgeInstallLocalSkill') {
+                sample.bridgeStatus = {
+                  ...sample.bridgeStatus,
+                  localSkill: { installed: true, path: '~/.agents/skills/zotero-local' },
+                }
+                return sample.bridgeStatus
+              }
               if (q.op === 'comment') {
                 patch = q
                 const hit = sample.annotations.marks.find((m) => m.key === q.key)
@@ -439,7 +500,7 @@
         await until(() => $('#settingsCenter .sc-perm input'), 'permission settings pane')
         const permBoxes = [...document.querySelectorAll('#settingsCenter .sc-perm input[type=checkbox]')]
         assert(
-          permBoxes.length === 4 &&
+          permBoxes.length === 5 &&
             !$('#settingsCenter').textContent.includes('共享') &&
             $('#settingsCenter .sc-nav') &&
             permBoxes.every(
@@ -467,6 +528,29 @@
         $('#settingsCenter select.sc-input').dispatchEvent(new Event('change'))
         await until(() => sample.columns.cacheMiB === 256, 'cache memory limit not persisted')
         assert($('#settingsCenter .sc-stats').textContent.includes('MiB'), 'cache usage line missing')
+        $('#settingsCenter').close()
+        // Remote SSH bridge settings pane: discovers Orca-matched SSH hosts, connects, saves auto-connect & local skill.
+        choose('[data-menu=settings]', '远程 SSH')
+        await until(() => $('#remoteSshSelect')?.options.length >= 2, 'remote SSH pane did not load Orca hosts')
+        assert($('#remoteSshAlias').value === 'lab-ssh', 'remote SSH alias not auto-filled from Orca host')
+        ;[...$('#settingsCenter').querySelectorAll('button')]
+          .find((b) => b.textContent.includes('连接并同步技能'))
+          .click()
+        await until(() => $('#settingsCenter .sc-pill.is-online'), 'remote SSH bridge did not connect')
+        $('#remoteAutoConnect').checked = true
+        $('#remoteAutoConnect').dispatchEvent(new Event('change'))
+        await until(
+          () =>
+            sample.bridgeStatus.config.autoConnect === true &&
+            [...$('#settingsCenter').querySelectorAll('button')].some(
+              (b) => b.textContent.includes('安装本机技能') && !b.disabled,
+            ),
+          'remote autoConnect not saved',
+        )
+        ;[...$('#settingsCenter').querySelectorAll('button')]
+          .find((b) => b.textContent.includes('安装本机技能'))
+          .click()
+        await until(() => sample.bridgeStatus.localSkill.installed === true, 'local skill install failed')
         $('#settingsCenter').close()
         // Headless management settings dialog
         choose('[data-menu=settings]', 'Zotero 后台托管')

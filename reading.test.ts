@@ -403,8 +403,47 @@ test('readingSendImage validates PNG, stores capture locally, routes through exp
   })
   await assert.rejects(
     bridge({ op: 'readingSendImage', confirm: true, prefs: remotePrefs, clip, image: validPng }),
-    /仅支持本机/,
+    /远程截图上传不可用/,
   )
+
+  const uploaded = []
+  const remoteBridge = readingBridge(
+    async (args) => {
+      calls.push(args)
+      switch (args[0]) {
+        case 'installed':
+          return { agents: [{ id: 'codex', name: 'Codex' }] }
+        case 'list':
+          return { agents: [...live] }
+        case 'send':
+          return { accepted: true }
+        default:
+          throw Error('unexpected ' + args[0])
+      }
+    },
+    preferences(dir),
+    undefined,
+    pairedEnvs,
+    captureDir,
+    undefined,
+    undefined,
+    async (envId, img) => {
+      uploaded.push({ envId, len: img.length })
+      return '/home/user/.local/share/orca-zotero/captures/remote-shot.png'
+    },
+    async () => {},
+  )
+  const remoteSent = await remoteBridge({
+    op: 'readingSendImage',
+    confirm: true,
+    prefs: remotePrefs,
+    clip,
+    image: validPng,
+  })
+  assert.ok(remoteSent.ticket)
+  assert.equal(uploaded.length, 1)
+  assert.equal(uploaded[0].envId, remoteEnvId)
+  assert.ok(calls.findLast((c) => c[0] === 'send')[2].includes('/home/user/.local/share/orca-zotero/captures/remote-shot.png'))
 })
 
 test('Fast translate skips local env discovery, reuses translate chat, and streams partial replies', async (t) => {

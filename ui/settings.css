@@ -1,6 +1,6 @@
 #settingsCenter {
-  width: min(720px, calc(100vw - 24px));
-  height: min(440px, calc(100dvh - 24px));
+  width: min(760px, calc(100vw - 24px));
+  height: min(520px, calc(100dvh - 24px));
   max-width: none;
   padding: 0;
   overflow: hidden;
@@ -171,4 +171,36 @@
   #settingsCenter .sc-control {
     justify-content: flex-start;
   }
+}
+
+#settingsCenter .sc-wide,
+#settingsCenter select.sc-input.sc-wide {
+  width: min(260px, 100%);
+}
+#settingsCenter .sc-wrap {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+#settingsCenter .sc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--muted);
+}
+#settingsCenter .sc-pill.is-online {
+  background: color-mix(in srgb, #18a058 18%, transparent);
+  color: #18a058;
+}
+#settingsCenter .sc-pill.is-connecting {
+  background: color-mix(in srgb, #e69d00 20%, transparent);
+  color: #b77900;
+}
+#settingsCenter .sc-pill.is-failed {
+  background: color-mix(in srgb, #d03050 16%, transparent);
+  color: #d03050;
 }

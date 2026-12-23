@@ -259,5 +259,6 @@ export function readingChat(call) {
     if ($('#dismissSettings').disabled) e.preventDefault()
   }
   $('#dismissSettings').onclick = () => settings.close()
-  $('#settingsButton').onclick = openSettings
+  $('#settingsButton').onclick = () => openSettings()
+  return { open: openSettings }
 }

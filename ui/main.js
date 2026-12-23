@@ -92,7 +92,7 @@ function call(op, args = {}, options) {
   })
 }
 let headless
-readingChat(call)
+const chat = readingChat(call)
 headless = createHeadlessUI({
   call,
   report,
@@ -262,6 +262,7 @@ const view = libraryView({
     },
     columns: (anchor) => table.openChooser(anchor),
     settings: () => settings.open('general'),
+    remote: () => settings.open('remote'),
     headless: run(() => headless.openDialog()),
     palette: () => pdf.openPaletteEditor(),
     permissions: () => settings.open('permissions'),
@@ -396,7 +397,7 @@ const settings = createSettings({
   },
   cacheStats: () => pdf.cacheStats(),
   clearCache: () => pdf.clearCache(),
-  openChat: () => $('#settingsButton').click(),
+  openChat: (hostId) => (typeof hostId === 'string' && hostId ? chat.open(hostId) : $('#settingsButton').click()),
   openPalette: () => pdf.openPaletteEditor(),
   openHeadless: run(() => headless.openDialog()),
 })

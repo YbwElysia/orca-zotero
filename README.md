@@ -19,9 +19,10 @@ _Screenshots use a demo library with public papers such as [Attention Is All You
 - **Annotations**: highlights, underlines and image areas written straight to Zotero; custom color palette (1–24 colors); compact annotation cards (first click expands, second click edits); recolor from the card badge; restore deleted annotations from Zotero's trash.
 - **AI translate and explain**
   - Translate with a **direct OpenAI-compatible API** (streaming, no Orca relay), or through an Orca chat or agent.
-  - Explain through an Orca chat, optionally in a dedicated chat tab per paper that includes the abstract and nearby page text.
+  - Explain through an Orca chat (local or Orca-paired remote SSH), optionally in a dedicated chat tab per paper that includes the abstract and nearby page text.
   - Translating or explaining from an annotation card overwrites that annotation's comment.
-  - Select a screenshot region to ask a model about a figure.
+  - Select a screenshot region to ask a model about a figure — works on both local and remote SSH Orca chats.
+- **Remote SSH bridge (no Zotero Cloud)**: connect any Orca-matched SSH host so remote agents get the exact same read-only Zotero access (`collections`, `tags`, `recent`, `search`, `item`, `text`, `annotations`) via an auto-synced `zotero-local` skill over OpenSSH stdio + user-private Unix socket.
 - **Zotero headless mode**: optionally start and manage Zotero without opening its window.
 - **English and Chinese UI**, light and dark themes.
 
@@ -54,6 +55,15 @@ The plugin sends the selected text to `<base URL>/chat/completions` with streami
 - The key is stored only on your device in `~/.orca-zotero/api.json` (file mode `0600`). It never reaches the plugin's page.
 - The address must use `https` (plain `http` is allowed for `localhost` only), must not contain credentials or query strings, and redirects are not followed.
 - Explanations still use an Orca chat, because they need the paper context.
+
+## Remote SSH bridge (no Zotero Cloud)
+
+Open **Settings → Remote SSH** (or menu **Settings → Remote SSH…**):
+
+1. Pick any SSH host discovered from Orca (`orca host list` / `orca environment list`), optionally adjust the SSH host alias to match your `~/.ssh/config`, and click **Connect & sync skill**.
+2. The plugin automatically syncs the read-only `zotero-local` skill to `~/.agents/skills/zotero-local/` (and any existing `~/.claude`, `~/.codex`, or `~/.gemini` skills directories) on the remote host, then establishes a private OpenSSH stdio bridge (`BatchMode=yes`, `ClearAllForwardings=yes`, `ForwardAgent=no`, `StrictHostKeyChecking=yes`) backed by a `0600` same-UID Unix socket (`~/.local/share/orca-zotero/read.sock`).
+3. Click **Use for Chat & Explain** to route explanations and area screenshots to that remote Orca host, and optionally enable **Auto-connect on open** or install the same `zotero-local` skill locally for full local/remote parity.
+4. No Zotero Cloud sync, no TCP port forwarding, and no Zotero API tokens are ever sent to the remote host. You can disable remote access at any time under **Settings → Permissions**.
 
 ## Privacy and security
 
