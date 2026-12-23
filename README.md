@@ -1,121 +1,77 @@
-<p align="center"><img src="docs/icon.svg" width="96" alt="Zotero for Orca"></p>
+<p align="center"><img src="assets/icon.png" width="96" alt="Zotero for Orca"></p>
 
-# Zotero · 文献库（Orca 独立插件）
+# Zotero for Orca
 
-非官方项目，与 Zotero 官方无关；Zotero 是其所有者的商标。图标为原创示意。
+Browse your local Zotero library, read and annotate PDFs, and translate or explain passages with your own AI model, all inside an [Orca](https://github.com/stablyai/orca) tab or sidebar panel.
 
-![Library view (demo data)](docs/library.png)
-![PDF reader with annotations (demo data)](docs/reader.png)
+> Unofficial project. It is not affiliated with Zotero; Zotero is a trademark of its owner. The icon is an original illustration.
 
-> Screenshots use a demo library with public papers (e.g. [Attention Is All You Need](https://arxiv.org/abs/1706.03762)); no personal data, accounts or hosts are shown.
+![Library view](assets/screenshots/library.png)
+![PDF reader with annotations](assets/screenshots/reader.png)
+![Chat settings with direct API translation](assets/screenshots/settings.png)
 
-许可证：[MIT](LICENSE)（`vendor/` 内的 PDF.js 遵循其 Apache-2.0 许可）。
+_Screenshots use a demo library with public papers such as [Attention Is All You Need](https://arxiv.org/abs/1706.03762). No personal data, accounts or hosts are shown._
 
-为 Orca 桌面端做的非官方文献面板和宽屏文献标签页。以 Zotero 桌面应用作为文献库，使用 [Local API](https://www.zotero.org/support/dev/web_api/v3/local_api) 和本机 PDF。**不读写 zotero.sqlite，不需要云密钥，不依赖其它插件。**
+## Features
 
-## 快速使用
+- **Library**: collections tree, recently read, sortable columns, search, tag pane with colored `#tag` groups, item details, Markdown / BibTeX / RIS export.
+- **PDF reader**: continuous scrolling, fit width / fit page, spreads, outline, thumbnails, internal and external links, rotation, local read-aloud, and a configurable cache of recently opened PDFs.
+- **Annotations**: highlights, underlines and image areas written straight to Zotero; custom color palette (1–24 colors); compact annotation cards (first click expands, second click edits); recolor from the card badge; restore deleted annotations from Zotero's trash.
+- **AI translate and explain**
+  - Translate with a **direct OpenAI-compatible API** (streaming, no Orca relay), or through an Orca chat or agent.
+  - Explain through an Orca chat, optionally in a dedicated chat tab per paper that includes the abstract and nearby page text.
+  - Translating or explaining from an annotation card overwrites that annotation's comment.
+  - Select a screenshot region to ask a model about a figure.
+- **Zotero headless mode**: optionally start and manage Zotero without opening its window.
+- **English and Chinese UI**, light and dark themes.
 
-1. 启动 Zotero，设置 → 高级 → 勾选「允许此计算机上的其他应用程序与 Zotero 通讯」。默认端口 23119。目标版本为 Zotero 10.0.11，本地写入不是早期只读版 API 的功能。
-2. Orca >= 1.4.291，Settings → Plugins 添加本仓库目录，或执行 `orca plugin install YbwElysia/orca-zotero@main --json` 并核对授权。选择右侧书本图标，或点击标签栏 `+` → 打开 Zotero 文献库。标签页使用 `.zlibrary` 作为视图入口，不存储令牌或文库副本。
-3. 选择个人库或群组库。左栏直接显示 Zotero 的分类树，按原父子关系排列，同名分类按 key 区分。点三角展开/收起，点目录名查看该分类直接包含的文献，点库名回到全部条目。切回视图时检查目录变化，也可点刷新保留当前分类。支持按标题/作者/年份和标签查询；可按时间、标题或作者排序。表格首次优先沿用 Zotero 主文库可用列，点列头切换正逆序，搜索框右侧漏斗可切换排序和标签过滤。左下方标签树从当前文库或分类的 `items/top/tags` 读取。双击条目或点 PDF 图标直接阅读。点开条目查看摘要、标签、来源、笔记、PDF 附件、标注与页码。支持导出 Markdown 快照，BibTeX / RIS 由 Zotero 生成，准备完成后再点一次保存。
-4. 点「阅读 PDF」进入自上而下连续阅读，滚轮、触摸板、键盘都可以直接跨页。打开标注时跳到所在页面，矩形标注会尽量滚到对应位置。文档只渲染可见页和邻页，支持页码跳转、缩放和适宽。顶部文库标签和已打开的 PDF 标签可切换，当前视图内记住各附件页码，切换文库或关闭视图后清空。窄屏点列表左上角的侧栏图标展开分类。左侧可按内容或颜色筛选整篇 PDF 的标注，窄屏点「标注」展开。单页内划词即显示色板，点预设色或自定义颜色可加批注，扫描件点「框选」后拖动，再确认写入。点击已有标注或卡片的「编辑」可修改颜色、批注、标签；高亮和下划线可互换并可更改摘录。区域标注点「重新框选」拖出新区域，保存后替换原范围，Esc 退出。标注保存在 Zotero，不改 PDF 原始字节。
-5. 支持新建分类、导入文献与 PDF 附件、新增子笔记，修改标题、摘要、标签、所属分类、标注评论。每次写入有确认；首次由 Zotero 展示授权窗口。建议使用单次 Allow，先在测试条目试用。失败或超时先刷新，避免重复提交。
+## Requirements
 
-### 阅读、导入与设置（0.19）
+- Zotero 10 (tested with 10.0.11) running locally. In Zotero, open Settings → Advanced and enable "Allow other applications on this computer to communicate with Zotero" (default port 23119).
+- Orca 1.4.291 or newer.
+- Optional: an OpenAI-compatible API endpoint and key for direct translation.
 
-- **翻译提速**：Orca CLI 每次调用本身约 0.7–2.5 秒，翻译的大头开销其实在这里。现在短时缓存对话列表（20 秒，失效时自动重试一次）以省掉每次的 `agent list`；轮询回复改为首轮 0.6 秒后连续轮询，译文生成后更快显示。翻译延迟主要取决于模型，在「设置 → 对话与模型」为「翻译」单独指定一个快速小模型最有效，它会复用一个独立的翻译对话，不会把主对话的长上下文带进来。
-- **点击 PDF 中的高亮/下划线直接定位到左侧标注卡片**（不再弹出浮窗）：首次点击展开卡片，再点一次进入批注编辑；下划线点击区域加宽。卡片左上角的彩色 `A` 图标点击即可改色。
-- **批注区「点一下打开、再点一下编辑」**：默认只显示前 3 行，首次点击展开全部英文摘录与中文批注，再点一次才进入编辑框。
-- **删除标注不再弹确认窗**：直接移入 Zotero 回收站，可在「已删除的标注」中恢复；若操作失败则在顶部显示错误提示，不会静默忽略。
-- **高亮与划词选区行间距一致**：高亮与选区共用同一套合并同行片段并统一的 2px 细行间距的几何。
-
-### 阅读、导入与设置（0.18）
-
-- **「最近阅读」移到「我的文库」正下方**：作为分类树里的固定入口（时钟图标，点选高亮），不再放在「查看」菜单；点击后列出有 Zotero 阅读时间的条目并按最近阅读排序，再选其它分类或文库即恢复原排序。
-- **正式的设置窗口（设置 → 设置…）**：左侧分栏（阅读与缓存 / 对话与模型 / 标注颜色 / Zotero 后台 / 插件权限），修改即时生效，不再是简易弹窗。「阅读与缓存」可设置保留最近打开的 PDF 篇数（1–20，默认 6）与缓存内存上限（64 MiB–1 GiB，默认 120 MiB），并显示当前占用、支持一键释放；插件权限改为开关式，勾选后立即保存。
-- **关于同时打开十几个 PDF 会不会撑爆内存**：不会。只有「最近 N 篇」且合计不超过内存上限的已解析文档会留在内存里，超出的最久未用文档会自动释放，再次点开才重新读取；页面画布只为当前阅读的文档渲染可见页及邻页，切走的文档不占画布。缓存上限按 PDF 文件大小累计，已解析文档的实际占用约为文件大小的 2–4 倍，内存紧张时调小这两项即可。
-
-### 阅读、导入与设置（0.17）
-
-- **仿 Zotero 原生紧凑标注卡片**：顶部精简为 `[A] 页 N` 与「翻译 / 解释 / 删除」（移除「高亮」小字与冗余「编辑」按钮）；英文摘录（彩色竖线左标）与中文批注默认均紧贴卡片高度并最多展示前 3 行，拖动调整标注栏宽度时自动紧贴重排；点击批注区即地展开完整编辑框（失焦或 `Ctrl+Enter` 自动写回，`Esc` 撤销）；标签移至底部细分隔栏。
-- **去除顶部红色报警与常规提示横幅**：移除「已添加标注」「已写入 Zotero」等常规操作横幅打扰，仅在未连接 Zotero、未开启本地通讯或 `--headless` 模式需切桌面完成一次「始终允许」授权时显示中性提示与快捷按钮。
-- **更快的翻译与实时结果显示**：本机翻译跳过不必要的远程环境查询、不再为纯翻译附带 3 页论文背景或走重型专属对话、按选定模型复用翻译对话免冷启动，并采用 450ms 起步的自适应轮询 + 流式预览与本视图译文缓存；在标注卡片或浮窗点击翻译/解释时直接弹出结果视图显示译文并提供一键复制，彻底消除仅弹提示却看不到译文的问题。
-- **可拖动、取消选择即刻消失的划词浮窗**：划词浮窗顶部新增拖动条与关闭按钮，可随意拖动避开正文；取消选区时浮窗与选区高亮立即消失；精简移除笔记与多余批注按钮，仅保留色板、高亮/下划线与「复制 / 翻译 / 解释」。
-- **左侧标注卡片默认内嵌批注编辑框**：每条标注卡片默认自带行内批注输入框（随内容自适应高度，失焦或 `Ctrl+Enter` 自动写回 Zotero，`Esc` 撤销），无需再点「批注」按钮。
-- **PDF 超链接跳转目标高亮**：修复目标页首次渲染覆盖高亮条的问题，点击文内超链接、引用预览卡片或目录书签跳转后，目标行以醒目暖色高亮条闪烁约 2.2 秒并平滑淡出。
-- **Zotero `--headless` 后台托管与一键切换桌面界面**：在「设置 → Zotero 后台托管…」或未连接提示栏中，可一键无界面启动 Zotero 或开启「未检测到 Zotero 时自动 `--headless` 启动」，免去每次手动打开 Zotero。后台运行时顶部栏显示「● 后台运行」状态胶囊，点击可随时「切换到 Zotero 桌面界面」（先安全停止本插件托管的后台进程并释放 profile 锁，再拉起桌面端，彻底避免 “Zotero is already running” 报错）或「停止后台 Zotero」；退出 Orca 时自动清理本插件启动的后台进程，不触碰外部手动打开的桌面版 Zotero。在桌面端授权窗点击一次「始终允许」后，长期写入令牌会按 `Zotero-Server-ID` 加密权限（`0600`）缓存于本机 `~/.orca-zotero/auth.json`，后续无界面模式下也可直接标注与导入（在 Zotero 设置中「清除写入授权」或插件设置中清除后立即失效）。
-- **彩色块状 `#标签` 与左下角标签云**：表格 `#标签` / `标签` 列、左下角标签面板及右侧详情区统一采用圆角彩色块状标签；同一层级分类下的标签（如 `#方向/驾驶员监控系统` 与 `#方向/眼动追踪`）共享同一色系，不同分类自动分配不同颜色；左下角标签面板支持层级折叠与紧凑彩色胶囊筛选。
-- **自定义标注颜色**：在 PDF 工具栏颜色下拉框底部点击「自定义颜色…」或通过「设置 → 标注颜色…」打开配置窗口，可自由增减任意数量（1–24 个）标注颜色、调整顺序、设置可选标签名称及是否自动添加颜色名标签，并支持一键恢复默认（回退至 Zotero Style 或 Zotero 标准配色），配置保存在本机 `~/.orca-zotero/palette.json`。
-- **交互式气泡新手指引**：首次打开插件自动弹出聚焦高亮气泡引导（支持随时「跳过」或 `Esc` 退出，后续不再自动弹出，可随时在「帮助 → 新手指引」重放），仅聚焦 AI 与插件专属交互（Zotero 通讯配置、AI 对话与按论文单开对话页、对话/PDF 导入、引用入聊与 PDF 框选截图给 AI 解释）。
-- **PDF 超链接与引用悬停预览**：支持 PDF 内置目录书签、章节/图表/参考文献内部链接点击跳转与返回（`Alt+←` / `Alt+→`），并在跳转目标位置短暂高亮提示；悬停文内引用链接（包括 `[12, 49, 5, 56]` 连续引用群）或无链接论文中的纯文本引用时，自动在上方弹出深色预览卡片显示对应文献条目或目标片段，点击卡片条目即可直接跳转。
-- **框选截图给 AI 解释**：点击工具栏「框选截图解释」后在 PDF 上拖选图表、公式或表格区域，直接截取清晰 PNG 截图并沿「解释」路线发送给本机 Orca 对话（复用本文专属对话），在浮窗内实时显示缩略图与解释结果，支持一键保存为 Zotero 笔记（不再弹出新建区域标注窗口）。
-- **多标签 PDF 内存缓存**：已打开的 PDF 文档保留在有界 LRU 缓存中（最多 6 篇 / 120 MiB），在多个 PDF 标签或文献列表间来回切换时即时恢复页面、滚动位置、缩放与旋转，不再重复拉取和重新解析；关闭标签页或切换文库自动释放。
-- **标注侧栏优化**：标注卡片中摘录原文折叠为小号次级单行省略（自动拼接断行连字符），批注正文使用更大主色字号突出显示；修复颜色筛选条被裁剪遮挡问题；左侧标注栏与右侧 PDF 正文之间支持拖动分隔线调整宽度（双击重置，宽度持久化保存在本机配置）。
-- PDF 文本选区采用合并同行片段与细微行间留白的渲染层：自动桥接学术论文句号后的同行白色断隙、避免多行重影，并在紧邻行间保留清晰的细微间距，同时保持系统原生划词与复制体验。
-- 阅读器左侧栏支持在「标注」「目录（PDF 大纲，可筛选）」「缩略图（按需懒加载，随纸色与旋转同步）」之间切换。工具栏左侧提供缩放（也支持 `Ctrl + 滚轮` / 触控板捏合无闪白平滑缩放、`Ctrl + +/-/0`，放大后支持中键或按住 `Space` 拖动页面）、适宽/整页、单页/双页并排（含首页封面模式）、顺/逆时针旋转 90°（快捷键 `R`）、本地朗读、位置后退/前进（`Alt+←` / `Alt+→`）和翻页。输入印刷页码或 `#17` 这样的物理页码；右侧显示物理页/总数。中部选择高亮、下划线、便签、框选和颜色。便签点选页面位置、输入批注后保存，悬停可预览批注。工具栏较窄时可横向滚动。
-- PDF 内自带的外部 `http(s)` 链接经协议校验后由系统浏览器打开。点击页面上已有标注会弹出轻量浮窗，可直接查看批注/标签、发起改色确认、复制、翻译、解释、编辑或删除；划词浮窗提供「复制」按钮，写入确认弹窗支持 `Ctrl+Enter` 快速保存。
-- 右侧可一键为本文单开专属 Orca 对话、切换同一条目下的不同 PDF、通过 Aa 设置纸色（夜间反色也会改变图片的显示，高亮与选区采用 `screen` 混合以保持清晰）、页面排版和旋转、打开详情栏。`Ctrl+F` 在当前 PDF 查找（按文档缓存页文本以加速连续输入），`Enter` / `Shift+Enter` / `F3` 前后跳转，`Esc` 关闭。搜索使用 PDF.js 文字层，不做 OCR。耳机按钮仅在浏览器有本地语音时可用，朗读选中内容或当前页；再次点击停止。
-- 文件 → 导入：支持手动填写、从已选对话提取最近最多 20 条消息中的 DOI/arXiv/结构化候选、粘贴文本提取，或选择/拖入本机 PDF，核对标题后直接确认写入个人文库。个人库条目详情「附件」旁的 `+` 可选择本机 PDF 并在确认弹窗中直接上传附加。
-- 设置 → 对话、权限设置。对话所在主机通过 `orca environment list` 自动列出本机与当前 Orca 已配对的远程/SSH 环境，无任何硬编码主机名。插件权限保存在本机 `~/.orca-zotero/permissions.json`，按需控制文库写入、附件上传、模型及对话发送、指定聊天导入预览。它们不修改 Orca 系统权限，不代替 Zotero 授权，不能撤回已经发出的请求。
-- 查看 → 最近阅读：当前筛选下仅显示有 Zotero 阅读时间的条目，默认按最新时间在前，关闭后恢复排序。显示子分类时按分类 key 合并去重，再分页。两者需读取完整候选集，最多 2000 条。标注栏筛选可联动隐藏 PDF 上不匹配的标注。`Ctrl+;` 打开标签页清单。
-
-### 删除与恢复标注
-
-- 在「全部标注」、条目详情的「PDF 标注」或编辑窗口点「删除」；也可在标注卡片获得焦点时按 `Delete`。确认附件、页码、内容后，仅将这一条标注移入 Zotero 回收站，不删除 PDF、条目或其他标注。
-- 标注列表底部展开「已删除的标注」可逐条确认恢复。已被 Zotero 清空的标注无法恢复。被标为外部只读的标注需先在 Zotero 中导入。
-- 更改前重新核对标注类型、所属附件、版本和删除状态，按版本 PATCH，不永久删除。
-
-## 界面和引用
-
-- 左上角切换亮色、暗色或跟随 Orca（默认）；在「查看 / View」切换语言、布局、密度、界面字号、笔记正文和标题字号。只改变界面，不翻译论文原文，也不更改模型提示词。语言、主题、排序、列宽和可见列保存在本机 `~/.orca-zotero/columns.json`。
-- 按住 **Ctrl**（macOS 也可用 ⌘）从表格、详情标题、子笔记标题、标注、附件、PDF 选中文字或 PDF 标签拖到可接受纯文本的聊天输入框。传递题名、作者、年份和 Zotero 链接；选段与标注附文字、页码，PDF 标签定位当前页。不会上传整个文件、调用模型或自动发送。若目标不接受跨面板拖放，聚焦条目按 `Ctrl+C`，再到对话框粘贴。
-- 右键表头或点列头下拉选列；拖动列边界调整宽度，键盘聚焦分隔线用左右键调整。可重新读取默认 Zotero 配置 `treePrefs.json` 中的文库或最近阅读布局，仅取已支持的显示列、按面板尺寸缩放的相对宽度及排序，不写回。无法读取时回退到插件默认配置。标题固定显示。
-- 复用 Ethereal Style 的 Extra 字段 `rate: 1` 至 `rate: 5`、`remark: …`、`titleTranslation: …`，以及默认 `#` 前缀标签的实际文本（层级标签显示末级，按文字排序）。未读取扩展私有数据库。打开第一篇 PDF 时才加载本地 PDF.js 模块。
-
-## 划词配色
-
-- 浮窗与工具栏支持切换高亮、下划线及标注颜色。可通过颜色下拉框中的「自定义颜色…」或「设置 → 标注颜色…」自由配置 1–24 个颜色、名称及自动打标签开关（保存在 `~/.orca-zotero/palette.json`，不改写 Zotero 配置），也可一键恢复默认。未自定义时，只读默认 Zotero 配置中 Zotero Style 的 `annotationColors` 和 `function.addColorNameTag.enable`；未识别到配置时使用 Zotero 标准色板。
-
-## 选段与 Orca 对话
-
-- 「对话设置」先选择本机或当前 Orca 已配对的远程/SSH 环境，再选择该主机已打开的聊天。翻译、解释分别配置提示词和模型：跟随目标对话，或选择 Agent、供应商和 `orca agent models` 列出的具体模型。开启「按论文单开独立对话页」或点击 PDF 工具栏右侧「本文单开对话页」按钮时，会在当前目标对话所属的项目工作区下为这篇论文单独开启并复用一个 Orca 聊天页，仅首轮附带标题、作者、摘要与当前页附近正文（总提示长度控制在 13000 字符内），后续同篇论文的解释直接复用该对话，不再重复上传背景。Pi 翻译使用本机托管 Pi 的同一供应商和模型 ID 在浮窗直接显示；其他指定模型在目标工作区新开独立聊天，不改变原聊天。模型可用性取决于本机登录与 Agent 的 Chat 支持。
-- 从划词菜单或标注点「翻译」「解释」将直接提交请求，无二次发送弹窗。
-- 解释在 Orca 聊天显示。插件仅回传与本视图提交的请求匹配的回复；超过等待时间或无法匹配时请在目标对话查看。译文或解释可从浮窗加到批注或保存为笔记，工具栏的历史图标仅在有翻译或解释记录时出现，保留本视图最近 40 次请求，关闭后清空。插件不读取模型密钥；本机 `~/.orca-zotero/reading.json` 保存目标 ID、模型、提示词和偏好选项。聊天请求含标题、条目 key、页码、Zotero 链接和所选文字（首轮专属对话另含摘要与当前页附近文本），不附整篇 PDF。按 Orca 聊天或 Pi 供应商权限和计费运行；请勿发送敏感内容。仅在本机使用可信的 CLI 和模型，命令参数可能被本机进程看到。
-
-## 安全与范围
-
-- `trusted-worker` 以当前用户身份运行 Node，文献通过 `127.0.0.1:23119/api/` 读写；对话功能单独使用本机 Orca CLI 的 `environment list`、`host list` 以及 `agent list/installed/models/launch/send/read`。`/file/view/url` 返回的本地 PDF 由 Worker 读取并分块交给当前视图；不允许远程文件 URL。浏览器视图不直接持有 API Key。`/api/local/authorize` 返回的单次密钥只用一次；仅当用户在 Zotero 授权窗主动勾选「始终允许（remember）」时，令牌按 `Zotero-Server-ID` 保存于本机 `~/.orca-zotero/auth.json`（`0600`）以支持 `--headless` 后台写入，Zotero 端或插件设置中均可随时清除撤销。写入绑定 `Zotero-Server-ID`；更新使用条目版本，不自动重试。
-- 支持已下载、本机可读的 PDF（最多 100 MiB）。Orca 的插件面板请求共享频率限制（当前版本每 10 秒 120 次）；PDF 以 720 KiB 分块传递，接近上限时暂缓，遭遇限流会等待并重读当前分块。切换或关闭 PDF 取消等待。仅对指定只读请求重试，不重试写入或模型调用。只绘制含矩形位置的标注；手绘路径等仅显示在列表。大文档、复杂字形、旋转文本和加密文件可能需要用原客户端。
-- 不是整个 Zotero 客户端的替代：不负责同步、任意网页抓取、合并重复项、条目回收站清空、字处理软件集成、全部条目字段和标注类型。请继续使用 Zotero 管理这些操作。
-- 自带 `pdfjs-dist` 5.4.624 (`vendor/` 两个原始浏览器模块，Apache-2.0，见 `vendor/LICENSE`)。首次打开 PDF 时按需加载，无外部 CDN。`orca plugin check` 会对上游 PDF.js 的 `new Function` 路径报静态警告；加载文件已设 `isEvalSupported:false`、`useWasm:false`，不要放宽 CSP。
-
-### 官方阅读器的复用边界
-
-[Zotero 子模块](https://github.com/zotero/zotero/blob/main/.gitmodules)中的 [reader](https://github.com/zotero/reader) 和 [document-worker](https://github.com/zotero/document-worker) 为 AGPLv3；[Zotero 的 PDF.js 分支](https://github.com/zotero/pdf.js) 为 Apache-2.0。Reader 的 [Web 入口](https://github.com/zotero/reader/blob/master/src/index.web.js) 提供 `window.createReader(options)`，这是构建后的 JS 接口，不是 Local API。宿主需提供保存、删除等回调。[PDF 视图](https://github.com/zotero/reader/blob/master/src/pdf/pdf-view.js) 依赖嵌套 iframe，当前 Orca 插件内容安全策略 `frame-src 'none'` 不允许原样嵌入。桌面资源还引用 `resource://zotero/`。本插件未打包这些模块，复用官方 Local API 维护标注，不写入 PDF 原文件；`/file/view` 是文件重定向，不是可嵌入的阅读页面。
-
-## 独立 Skills（可选，不由插件自动安装）
-
-将 `skills/zotero-to-canvas/` 和 `skills/canvas-evidence/` 分别放入使用的 Agent 支持的 Skills 目录。它们不参与插件初始化，也不是额外的 Orca 插件。前者用 GET 读取指定文献或复用现成 Markdown，创建新画布；后者指导 Agent 核对证据和生成对比。用 Node 22+ 也能直接执行，不需要安装依赖：
+## Install
 
 ```sh
-node skills/zotero-to-canvas/link.mjs "D:/Vault" "本周阅读.canvas" "资料/A.md" "资料/B.md"
+orca plugin install YbwElysia/orca-zotero@main --json
 ```
 
-源参数可换成 `zotero://select/library/items/XXXXXXXX`（将占位符换为条目 key）。快照是普通 Markdown；新增卡片写回的是 Markdown，不会反向更改 Zotero。可在任何 JSON Canvas 编辑器中打开。
+Review the access request, approve it, then open the **Zotero** panel from the right sidebar, or use the tab bar's `+` → *Open Zotero library*. The first run shows a short guided tour that you can skip.
 
-## 开发验证
+## Direct API translation
+
+Open the in-app Settings → Chat settings, set **Translate** to *Direct API*, then enter:
+
+| Field | Example |
+| --- | --- |
+| API base URL | `https://api.deepseek.com/v1` |
+| API key | `sk-…` |
+| Model name | `deepseek-chat` |
+
+The plugin sends the selected text to `<base URL>/chat/completions` with streaming enabled.
+
+- The key is stored only on your device in `~/.orca-zotero/api.json` (file mode `0600`). It never reaches the plugin's page.
+- The address must use `https` (plain `http` is allowed for `localhost` only), must not contain credentials or query strings, and redirects are not followed.
+- Explanations still use an Orca chat, because they need the paper context.
+
+## Privacy and security
+
+- Reads and writes your library only through Zotero's Local API. It never touches `zotero.sqlite`.
+- Every write to Zotero goes through Zotero's own authorization. A remembered token is kept in `~/.orca-zotero/auth.json` (`0600`).
+- Text is sent to a model only when you press Translate or Explain, and the plugin permissions (Settings → Permissions) can disable library writes, attachment uploads, and sending to models or chats.
+- The panel runs under a strict content security policy: no `eval`, no frames, no external requests.
+
+## Development
 
 ```sh
-orca plugin validate . --json
-orca plugin inspect . --json
-orca plugin check . --json
-orca plugin test . --json
+orca plugin validate .
+orca plugin check .
+orca plugin test .
 ```
 
-不需要构建。在插件目录使用支持 `.mjs` 正确 MIME 类型（`text/javascript`）的本机静态服务打开 `/tests/continuous.html` 和 `/tests/pdf-layer.html`，标题变成 `PASS` 表示通过。测试使用模拟 Local API、临时目录和临时附件，不修改实际文库。真实 Zotero 的授权与写回须由使用者在自己的测试库确认。
+`tests/continuous.html` is a browser test that runs against mocked Zotero responses; serve the repository root over a local static server and open it to run it.
 
+## License
 
-## v0.20
-
-- 翻译新增「直连 API」：在 设置 → 对话设置 中选择后，填写 OpenAI 兼容的 API 地址、密钥和模型，由插件直接流式请求，不经 Orca 转发。密钥仅保存在本机 `~/.orca-zotero/api.json`（权限 0600），不会发送给页面；地址必须为 https（本机可用 http），且不跟随重定向。
-- 批注卡片上的「翻译」「解释」直接覆盖该批注内容；移除了「本次阅读结果」历史窗口。
+[MIT](LICENSE). The bundled PDF.js in `vendor/` is licensed under Apache-2.0; see `vendor/LICENSE`.

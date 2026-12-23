@@ -135,7 +135,7 @@ export function readingChat(call) {
         agent.add(new Option(t('跟随所选对话', 'Use the selected chat'), ''))
         const localPi = host.value !== 'local' && action === 'translate'
         if (action === 'translate')
-          agent.add(new Option(t('直连 API（不经 Orca 转发，最快）', 'Direct API (no Orca relay, fastest)'), 'api'))
+          agent.add(new Option(t('直连 API（最快）', 'Direct API (fastest)'), 'api'))
         if (localPi) agent.add(new Option(t('Pi · 本机直译', 'Pi · Local translation'), 'pi'))
         for (const a of catalog.agents)
           if (!localPi || a.id !== 'pi') agent.add(new Option(a.name, a.id))

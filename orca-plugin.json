@@ -1,9 +1,35 @@
 {
   "manifestVersion": 2,
   "id": "zotero",
-  "name": "Zotero · 文献库",
-  "description": "Browse local Zotero libraries, read PDFs and annotate with the Zotero Local API.",
-  "version": "0.20.0",
+  "name": "Zotero for Orca",
+  "description": "Browse your local Zotero library, read and annotate PDFs, and translate or explain passages with your own AI model, without leaving Orca.",
+  "version": "0.20.1",
+  "author": { "name": "YbwElysia", "url": "https://github.com/YbwElysia" },
+  "repository": "https://github.com/YbwElysia/orca-zotero",
+  "homepage": "https://github.com/YbwElysia/orca-zotero",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Zotero for Orca: a library table and a PDF reader with colored annotations"
+  },
+  "screenshots": [
+    {
+      "path": "assets/screenshots/library.png",
+      "alt": "Library view with collections, tags and item details",
+      "caption": "Your Zotero library, collections and tags inside Orca"
+    },
+    {
+      "path": "assets/screenshots/reader.png",
+      "alt": "PDF reader showing Attention Is All You Need with highlights and annotation cards",
+      "caption": "Continuous PDF reading with colored highlights and annotation cards"
+    },
+    {
+      "path": "assets/screenshots/settings.png",
+      "alt": "Chat settings with the direct API translation option",
+      "caption": "Translate through a direct OpenAI-compatible API, or explain through an Orca chat"
+    }
+  ],
   "engines": { "orca": ">=1.4.291" },
   "pluginApi": 1,
   "execution": "trusted-worker",
@@ -30,7 +56,7 @@
     "newFiles": [
       {
         "id": "tab",
-        "title": "打开 Zotero 文献库",
+        "title": "Open Zotero library",
         "extension": ".zlibrary",
         "template": "library.zlibrary"
       }

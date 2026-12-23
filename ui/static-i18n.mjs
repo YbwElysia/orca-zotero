@@ -91,8 +91,8 @@ const english = new Map(
     对话所在主机: 'Chat host',
     本机: 'This device',
     接收选段的对话: 'Destination chat',
-    'Pi 翻译直接显示在划词浮窗。解释和其他 Agent 的翻译在目标对话显示，指定具体模型时另开对话。':
-      'Pi translations appear next to the selection. Explanations and other agents’ translations appear in the destination chat, or in a new chat if you specify a model.',
+    '翻译可选「直连 API」，由插件直接请求你的模型接口，不经 Orca 转发，速度最快。解释走 Orca 对话；在批注卡片上翻译或解释，会直接覆盖该批注的内容。':
+      'Translation can use a direct API: the plugin calls your model endpoint without Orca relaying it, which is fastest. Explanations go through an Orca chat. Translating or explaining from an annotation card overwrites that annotation’s comment.',
     '按论文单开独立对话页（同篇复用，首轮附摘要与当前页正文）':
       'Dedicated chat tab per paper (reused with abstract & nearby page context)',
     '开启后，首次解释或发送某篇论文选段时，会在目标项目下为该论文单开专属对话并复用，不混入当前主对话。':
