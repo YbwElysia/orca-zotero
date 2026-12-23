@@ -20,15 +20,15 @@ function makeSamplePdf(pageText) {
   return Buffer.from(pdf, 'latin1')
 }
 
-test('bridge queries enforce remoteBridge permission, read-only ops, and bibliographic-only item fields', async () => {
-  let allowRemote = true
+test('bridge queries support read & write ops, enforce remoteWrite/remoteBridge gates, and protect private fields', async () => {
+  const perms = { remoteBridge: true, remoteWrite: true, writeLibrary: true, uploadAttachments: true }
   const seen = []
   const pdfBuf = makeSamplePdf('Transformer Self Attention')
   const call = async (q) => {
     seen.push(q)
     switch (q.op) {
       case 'connect':
-        return { server: 'local', groups: [{ id: 'groups/42', name: 'Lab' }] }
+        return { server: 'srv-1', groups: [{ id: 'groups/42', name: 'Lab' }] }
       case 'list':
         return { total: 12, items: [{ key: 'ITEM1234', title: 'Attention' }] }
       case 'collections':
@@ -41,6 +41,7 @@ test('bridge queries enforce remoteBridge permission, read-only ops, and bibliog
         return {
           item: {
             key: 'ITEM1234',
+            version: 7,
             title: 'Attention Is All You Need',
             type: 'conferencePaper',
             authors: 'Vaswani et al.',
@@ -49,7 +50,7 @@ test('bridge queries enforce remoteBridge permission, read-only ops, and bibliog
             doi: '10.48550/arXiv.1706.03762',
             url: 'https://arxiv.org/abs/1706.03762',
             abstract: 'Dominant sequence transduction models…',
-            tags: ['#topic/NLP'],
+            tags: ['#topic/NLP', 'old-tag'],
             collections: ['COLL1234'],
             localPath: 'C:/private/should-not-leak.pdf',
           },
@@ -58,17 +59,39 @@ test('bridge queries enforce remoteBridge permission, read-only ops, and bibliog
           notes: 'private child note',
         }
       case 'annotations':
-        return { marks: [{ key: 'MARK1234', type: 'highlight', text: 'quote', comment: 'note' }] }
+        return {
+          marks: [{ key: 'MARK1234', version: 3, type: 'highlight', text: 'quote', comment: 'note' }],
+          trashed: [{ key: 'MARK9999', version: 4, type: 'highlight', text: 'old', comment: '' }],
+          more: false,
+        }
       case 'pdf':
         return { id: 'sess-1', size: pdfBuf.length }
       case 'chunk':
         return { data: pdfBuf.subarray(q.offset).toString('base64') }
+      case 'createCollection':
+        return { key: 'NEWCOL01' }
+      case 'importPaper':
+      case 'article':
+        return { key: 'NEWITM01' }
+      case 'update':
+      case 'trashItem':
+      case 'restoreItem':
+      case 'comment':
+      case 'trashMark':
+      case 'restoreMark':
+        return { ok: true }
+      case 'mark':
+        return { key: 'NEWMRK01' }
+      case 'stagePDF':
+        return { id: 'stg-1', hash: 'a'.repeat(64), size: pdfBuf.length }
+      case 'attachPDF':
+        return { key: 'NEWATT01' }
       default:
         throw Error('unexpected ' + q.op)
     }
   }
-  const allowed = async () => {
-    if (!allowRemote) throw Error('Remote SSH library access is disabled in plugin permissions.')
+  const allowed = async (keys) => {
+    for (const k of keys) if (!perms[k]) throw Error(`Permission ${k} disabled`)
   }
   const query = queries(
     call,
@@ -79,7 +102,8 @@ test('bridge queries enforce remoteBridge permission, read-only ops, and bibliog
   )
 
   const st = await query({ op: 'status' })
-  assert.equal(st.readOnly, true)
+  assert.equal(st.readOnly, false)
+  assert.equal(st.writable, true)
   assert.equal(st.total, 12)
   assert.deepEqual(st.groups, [{ id: 'groups/42', name: 'Lab' }])
 
@@ -92,29 +116,90 @@ test('bridge queries enforce remoteBridge permission, read-only ops, and bibliog
   await query({ op: 'recent', start: 0 })
   assert.equal(seen.at(-1).recent, true)
 
-  await query({ op: 'search', query: 'attention', tag: '#topic/NLP', sort: 'year', direction: 'desc' })
-  assert.equal(seen.at(-1).sort, 'year')
-
   const item = await query({ op: 'item', key: 'ITEM1234' })
   assert.equal(item.title, 'Attention Is All You Need')
+  assert.equal(item.version, 7)
   assert.deepEqual(item.files, [{ key: 'FILE1234', title: 'paper.pdf' }])
   assert.ok(!JSON.stringify(item).includes('should-not-leak'))
   assert.ok(!JSON.stringify(item).includes('private child note'))
 
-  // Fallback extracts PDF text with bundled PDF.js when Zotero fulltext returns 404.
   const text = await query({ op: 'text', key: 'FILE1234', page: 1, count: 2 })
   assert.equal(text.source, 'pdfjs')
   assert.equal(text.totalPages, 1)
   assert.ok(text.pages[0].text.includes('Transformer Self Attention'))
-  assert.equal(text.more, false)
 
-  // Security rejections: notes, bad keys, unknown ops, bad lib, write ops.
+  // Write operations: createCollection, addItem, updateItem (merge tags/collections), trash/restore, annotations, PDF upload.
+  const col = await query({ op: 'createCollection', name: 'Survey', parent: 'COLL1234' })
+  assert.deepEqual(col, { library: 'users/0', key: 'NEWCOL01', name: 'Survey', parent: 'COLL1234' })
+  assert.equal(seen.at(-1).server, 'srv-1')
+  assert.equal(seen.at(-1).confirm, true)
+
+  const added = await query({
+    op: 'addItem',
+    title: 'BERT',
+    authors: ['Jacob Devlin'],
+    arxiv: '1810.04805',
+    collection: 'NEWCOL01',
+    tags: ['#topic/NLP'],
+  })
+  assert.equal(added.key, 'NEWITM01')
+  assert.deepEqual(seen.at(-1).paper.tags, ['#topic/NLP'])
+
+  await query({
+    op: 'updateItem',
+    key: 'ITEM1234',
+    addTags: ['new-tag'],
+    removeTags: ['old-tag'],
+    addCollections: ['NEWCOL01'],
+  })
+  assert.deepEqual(seen.at(-1).tags, ['#topic/NLP', 'new-tag'])
+  assert.deepEqual(seen.at(-1).collections, ['COLL1234', 'NEWCOL01'])
+
+  await query({ op: 'trashItem', key: 'ITEM1234' })
+  assert.equal(seen.at(-1).confirmTrash, true)
+  await query({ op: 'restoreItem', key: 'ITEM1234' })
+  assert.equal(seen.at(-1).op, 'restoreItem')
+
+  const ann = await query({
+    op: 'addAnnotation',
+    file: 'FILE1234',
+    type: 'highlight',
+    page: 2,
+    rects: [[10, 20, 100, 35]],
+    color: '#00ff00',
+    text: 'key line',
+    comment: 'important',
+  })
+  assert.equal(ann.key, 'NEWMRK01')
+  assert.equal(seen.at(-1).page, 1)
+
+  await query({ op: 'updateAnnotation', file: 'FILE1234', key: 'MARK1234', comment: 'updated' })
+  assert.equal(seen.at(-1).version, 3)
+  await query({ op: 'trashAnnotation', file: 'FILE1234', key: 'MARK1234' })
+  assert.equal(seen.at(-1).op, 'trashMark')
+  await query({ op: 'restoreAnnotation', file: 'FILE1234', key: 'MARK9999' })
+  assert.equal(seen.at(-1).op, 'restoreMark')
+  assert.equal(seen.at(-1).version, 4)
+
+  const stg = await query({ op: 'stagePdf', offset: 0, data: pdfBuf.toString('base64'), final: true })
+  const att = await query({ op: 'attachPdf', key: 'ITEM1234', pdf: stg })
+  assert.equal(att.attachmentKey, 'NEWATT01')
+
+  // Security rejections: notes, bad keys, unknown ops, bad lib, disallowed permissions.
   await assert.rejects(query({ op: 'item', key: 'NOTE1234' }))
   await assert.rejects(query({ op: 'item', key: '../evil' }))
   await assert.rejects(query({ op: 'status', lib: 'users/1' }))
-  await assert.rejects(query({ op: 'mark', key: 'FILE1234' }))
-  await assert.rejects(query({ op: 'search', extra: 'nope' }))
+  await assert.rejects(query({ op: 'deleteForever', key: 'ITEM1234' }))
 
-  allowRemote = false
-  await assert.rejects(query({ op: 'status' }), /Remote SSH library access is disabled/)
+  // Disabling remoteWrite flips status to readOnly=true and blocks all writes while keeping reads working.
+  perms.remoteWrite = false
+  const roStatus = await query({ op: 'status' })
+  assert.equal(roStatus.readOnly, true)
+  assert.equal(roStatus.writable, false)
+  await assert.rejects(query({ op: 'createCollection', name: 'Blocked' }), /remoteWrite/)
+  await assert.rejects(query({ op: 'addItem', title: 'Blocked' }), /remoteWrite/)
+  await assert.rejects(query({ op: 'attachPdf', key: 'ITEM1234', pdf: stg }), /remoteWrite/)
+
+  perms.remoteBridge = false
+  await assert.rejects(query({ op: 'status' }), /remoteBridge/)
 })

@@ -320,6 +320,7 @@ export function client(fetcher = fetch, { authStore, isHeadless = () => false, o
         if (p.date) data.date = field(String(p.date), 100)
         if (p.doi) data.DOI = field(String(p.doi), 512)
         if (p.abstract) data.abstractNote = field(String(p.abstract), 100000)
+        if (Array.isArray(p.tags) && p.tags.length) data.tags = tagList(p.tags)
         if (p.url) {
           const u = new URL(field(String(p.url), 1000))
           check(u.protocol === 'http:' || u.protocol === 'https:', '字段过长或格式错误')
@@ -598,6 +599,17 @@ export function client(fetcher = fetch, { authStore, isHeadless = () => false, o
           check(patch.title, '标题不能为空')
         }
         if (q.abstract !== undefined) patch.abstractNote = field(q.abstract, 100000)
+        if (q.doi !== undefined) patch.DOI = field(q.doi, 512).trim()
+        if (q.date !== undefined) patch.date = field(q.date, 100).trim()
+        if (q.publication !== undefined) patch.publicationTitle = field(q.publication, 300).trim()
+        if (q.url !== undefined) {
+          const rawUrl = field(q.url, 1000).trim()
+          if (rawUrl) {
+            const u = new URL(rawUrl)
+            check(u.protocol === 'http:' || u.protocol === 'https:', '字段过长或格式错误')
+            patch.url = u.href
+          } else patch.url = ''
+        }
         if (q.tags !== undefined) {
           const current = await get(items + '/' + key(q.key))
           check(current.version === q.version, '条目已更新，请刷新后重试')
@@ -609,6 +621,16 @@ export function client(fetcher = fetch, { authStore, isHeadless = () => false, o
         }
         check(Object.keys(patch).length > 1, '没有更改')
         return write(items + '/' + key(q.key), 'PATCH', patch, q, caller.signal)
+      }
+      case 'trashItem':
+      case 'restoreItem': {
+        const trash = q.op === 'trashItem'
+        if (trash) check(q.confirmTrash === true, '请确认将条目移入回收站')
+        const path = items + '/' + key(q.key),
+          version = index(q.version)
+        const row = await get(path)
+        check(row.key === q.key && row.version === version, '条目已更新，请刷新后重试')
+        return write(path, 'PATCH', { version, deleted: trash ? 1 : 0 }, q, caller.signal)
       }
       default:
         throw Error('未知操作')

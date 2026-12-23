@@ -5,7 +5,7 @@ let raw = ''
 process.stdin.setEncoding('utf8')
 for await (const chunk of process.stdin) {
   raw += chunk
-  if (raw.length > 262144) break
+  if (raw.length > 1536 * 1024) break
 }
 const query = queries(undefined, undefined, undefined, 'local')
 try {

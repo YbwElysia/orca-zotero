@@ -119,7 +119,7 @@ setInterval(async () => {
 peer.stdout.setEncoding('utf8')
 peer.stdout.on('data', async (chunk) => {
   buffer += chunk
-  if (buffer.length > 256 * 1024) return finish('远程请求过大，已断开连接。')
+  if (buffer.length > 1536 * 1024) return finish('远程请求过大，已断开连接。')
   while (buffer.includes('\n')) {
     const nl = buffer.indexOf('\n')
     const line = buffer.slice(0, nl).trim()

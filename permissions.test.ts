@@ -36,6 +36,7 @@ test('permissions default to existing access; only confirmed local panel changes
     save({ sendModelsAndChat: false }),
     save({ importChat: false }),
     save({ remoteBridge: false }),
+    save({ remoteWrite: false }),
   ])
   for (const op of [
     'mark',
@@ -48,6 +49,8 @@ test('permissions default to existing access; only confirmed local panel changes
     'importPaper',
     'attachPDF',
     'update',
+    'trashItem',
+    'restoreItem',
   ])
     await assert.rejects(access({ op, lang: 'en' }, panel), /Library writes are disabled/)
   await save({ writeLibrary: true })
@@ -90,6 +93,7 @@ test('legacy permission files load cleanly without remote bridge keys; corrupt f
     sendModelsAndChat: true,
     importChat: true,
     remoteBridge: true,
+    remoteWrite: true,
   })
   await assert.rejects(requireAllowed(['uploadAttachments'], 'en'), /Attachment uploads are disabled/)
   await writeFile(file, '{')

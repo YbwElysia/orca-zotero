@@ -31,10 +31,17 @@ const permissionOptions = [
   ],
   [
     'remoteBridge',
-    '允许远程 SSH 只读访问文库',
-    'Allow remote SSH read-only library access',
-    '允许已连接的 Orca SSH 主机上的 Agent 只读检索本机 Zotero 文库、阅读 PDF 正文与标注，以及在远程对话中使用截图解释。',
-    'Allow agents on your connected Orca SSH host to read your local Zotero library, PDF text and annotations, and upload area screenshots to remote chats.',
+    '允许远程 SSH 访问文库',
+    'Allow remote SSH library access',
+    '允许已连接的 Orca SSH 主机上的 Agent 检索本机 Zotero 文库、阅读 PDF 正文与标注，以及在远程对话中使用截图解释。',
+    'Allow agents on your connected Orca SSH host to access your local Zotero library, PDF text and annotations, and upload area screenshots to remote chats.',
+  ],
+  [
+    'remoteWrite',
+    '允许远程 SSH 写入文库',
+    'Allow remote SSH library writes',
+    '允许远程 SSH 上的 Agent 创建分类文件夹、添加或修改论文条目、上传 PDF 附件及管理标注（关闭则远程仅只读）。',
+    'Allow agents on your connected Orca SSH host to create collections, add or edit items, attach PDFs, and manage annotations (disable for read-only remote access).',
   ],
 ]
 
@@ -180,8 +187,8 @@ export function createSettings({
       'p',
       'sc-note',
       t(
-        '通过本机 SSH 桥接把本地 Zotero 只读能力同步给 Orca 匹配的远程 SSH 主机，无需 Zotero 云端即可让远程对话与本机一样检索文库、读取 PDF 正文和标注。',
-        'Bridge read-only access from your local Zotero to an Orca-matched SSH host over OpenSSH—no Zotero Cloud required. Remote chats can search your library, read PDF text and annotations, and receive area screenshots just like local chats.',
+        '通过本机 SSH 桥接把本地 Zotero 读写能力同步给 Orca 匹配的远程 SSH 主机，无需 Zotero 云端即可让远程对话与本机一样检索文库、建文件夹、添加/修改论文、上传 PDF 与读取正文标注。',
+        'Bridge your local Zotero to an Orca-matched SSH host over OpenSSH—no Zotero Cloud required. Remote chats get the same read & write access (search, create folders, add/edit items, attach PDFs, read text/annotations, and send area screenshots) as local chats.',
       ),
     )
     const status = el(pane, 'p', 'sc-status', t('正在读取 Orca SSH 主机…', 'Loading Orca SSH hosts…'))
@@ -221,12 +228,12 @@ export function createSettings({
         data.error ||
           (state === 'online'
             ? t(
-                '远程主机上的 Agent 可直接通过 zotero-local 技能只读访问本机 Zotero。',
-                'Agents on this SSH host can read your local Zotero via the zotero-local skill.',
+                '远程主机上的 Agent 可直接通过 zotero-local 技能读写本机 Zotero（可在「插件权限」里单独关闭远程写入）。',
+                'Agents on this SSH host can read and write your local Zotero via zotero-local (toggle Remote SSH writes under Plugin Permissions anytime).',
               )
             : t(
-                '仅在本机与所选主机间建立只读 SSH 通道，不转发端口，不上传 Zotero 密钥。',
-                'Establishes a private read-only SSH stdio channel; no port forwarding or Zotero tokens are shared.',
+                '仅在本机与所选主机间建立私有 SSH 通道，不转发端口，不上传 Zotero 密钥。',
+                'Establishes a private SSH stdio channel; no port forwarding or Zotero tokens are shared.',
               )),
         topControls,
       )
@@ -362,8 +369,8 @@ export function createSettings({
               `Synced to ${cfg.installedPaths.length} remote skill directory(ies), including ~/.agents/skills/zotero-local.`,
             )
           : t(
-              '连接时会自动把只读 zotero-local 技能安装到远程主机的 ~/.agents、~/.claude、~/.codex、~/.gemini 技能目录。',
-              'Connecting automatically installs the read-only zotero-local skill into ~/.agents and existing ~/.claude, ~/.codex, and ~/.gemini skill folders on the remote host.',
+              '连接时会自动把 zotero-local 技能（支持读写）安装到远程主机的 ~/.agents、~/.claude、~/.codex、~/.gemini 技能目录。',
+              'Connecting automatically installs the zotero-local skill (read & write) into ~/.agents and existing ~/.claude, ~/.codex, and ~/.gemini skill folders on the remote host.',
             ),
         actions,
       )
@@ -382,8 +389,8 @@ export function createSettings({
         content,
         t('打开插件时自动连接', 'Auto-connect on open'),
         t(
-          '若所选 SSH 主机在 Orca 中已连接，打开 Zotero 插件时自动恢复只读桥接。',
-          'Automatically reconnect the read-only bridge on plugin open when the chosen SSH host is connected in Orca.',
+          '若所选 SSH 主机在 Orca 中已连接，打开 Zotero 插件时自动恢复 SSH 桥接。',
+          'Automatically reconnect the SSH bridge on plugin open when the chosen SSH host is connected in Orca.',
         ),
         autoBox,
       )
@@ -403,12 +410,12 @@ export function createSettings({
         t('本机 Agent 技能', 'Local agent skill'),
         localInstalled
           ? t(
-              '已在本机安装 zotero-local，本机与远程对话使用完全一致的只读查询技能。',
-              'zotero-local is installed locally so local and remote chats share the exact same read-only Zotero skill.',
+              '已在本机安装 zotero-local，本机与远程对话使用完全一致的 Zotero 读写技能。',
+              'zotero-local is installed locally so local and remote chats share the exact same Zotero read & write skill.',
             )
           : t(
-              '安装后，本机 Agent 也能像远程主机一样直接查询 Zotero 文库、PDF 正文和标注。',
-              'Install so local agents can query your Zotero library, PDF text and annotations identically to remote hosts.',
+              '安装后，本机 Agent 也能像远程主机一样直接读写 Zotero 文库、PDF 正文和标注。',
+              'Install so local agents can read and write your Zotero library, PDF text and annotations identically to remote hosts.',
             ),
         localBtn,
       )

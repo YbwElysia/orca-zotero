@@ -34,6 +34,10 @@ const REMOTE_INSTALL_PY = [
   '   try: os.unlink(tmp)',
   '   except OSError: pass',
   '   raise',
+  ' obsolete=d/"collect.py"',
+  ' if obsolete.exists():',
+  '  try: obsolete.unlink()',
+  '  except OSError: pass',
   ' installed.append(str(d))',
   'print(json.dumps({"installed":installed}))',
 ].join('\n')
@@ -290,6 +294,7 @@ export async function installLocalSkill({
     await mkdir(dir, { recursive: true, mode: 0o700 })
     await writeAtomic(join(dir, 'SKILL.md'), files['SKILL.md'], 0o600)
     await writeAtomic(join(dir, 'zotero.py'), files['zotero.py'], 0o700)
+    await rm(join(dir, 'collect.py'), { force: true }).catch(() => {})
     installed.push(dir)
   }
   return { installed }

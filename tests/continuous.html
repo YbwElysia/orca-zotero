@@ -126,6 +126,7 @@
               sendModelsAndChat: true,
               importChat: true,
               remoteBridge: true,
+              remoteWrite: true,
             },
           },
           bridgeStatus: {
@@ -500,7 +501,7 @@
         await until(() => $('#settingsCenter .sc-perm input'), 'permission settings pane')
         const permBoxes = [...document.querySelectorAll('#settingsCenter .sc-perm input[type=checkbox]')]
         assert(
-          permBoxes.length === 5 &&
+          permBoxes.length === 6 &&
             !$('#settingsCenter').textContent.includes('共享') &&
             $('#settingsCenter .sc-nav') &&
             permBoxes.every(

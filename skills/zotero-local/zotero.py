@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Read-only CLI & SSH stdio bridge for the user's local Zotero library. Stdlib only."""
+"""Read-write CLI & SSH stdio bridge for the user's local Zotero library. Stdlib only."""
 
 import argparse
+import base64
 import json
 import os
 from pathlib import Path
@@ -18,7 +19,9 @@ if hasattr(sys.stdout, "reconfigure"):
 
 ROOT = Path.home() / ".local/share/orca-zotero"
 ADDRESS = str(ROOT / "read.sock")
+MAX_REQUEST = 1024 * 1024
 MAX_REPLY = 6 * 1024 * 1024
+PDF_CHUNK = 256 * 1024
 
 
 def same_uid(peer):
@@ -54,13 +57,13 @@ def serve():
                     return  # SSH channel closed or unexpected input
                 peer, _ = server.accept()
                 with peer:
-                    peer.settimeout(5)
+                    peer.settimeout(15)
                     if not same_uid(peer):
                         continue
                     try:
                         with peer.makefile("rb") as stream:
-                            line = stream.readline(131073)
-                        if not line.endswith(b"\n") or len(line) > 131072:
+                            line = stream.readline(MAX_REQUEST + 1)
+                        if not line.endswith(b"\n") or len(line) > MAX_REQUEST:
                             continue
                         query = json.loads(line)
                     except (ValueError, OSError, RecursionError):
@@ -91,11 +94,11 @@ def local_bridge_entry():
 
 def rpc(args):
     message = json.dumps(args, ensure_ascii=True).encode("ascii")
-    if len(message) > 130000:
+    if len(message) > MAX_REQUEST - 16:
         raise ValueError("Request exceeds size limit")
     if os.name != "nt" and Path(ADDRESS).exists():
         with socket.socket(socket.AF_UNIX) as client:
-            client.settimeout(70)
+            client.settimeout(110)
             client.connect(ADDRESS)
             client.sendall(message + b"\n")
             with client.makefile("rb") as stream:
@@ -109,20 +112,62 @@ def rpc(args):
                 )
             raise OSError("Local Zotero plugin bridge not found. Open Zotero for Orca once to register it.")
         response = json.loads(
-            subprocess.check_output(["node", str(entry)], input=message, timeout=75)
+            subprocess.check_output(["node", str(entry)], input=message, timeout=115)
         )
     if "error" in response:
         raise ValueError(response["error"])
     return response["data"]
 
 
+def upload_pdf(lib, item_key, pdf_path):
+    path = Path(pdf_path).expanduser().resolve()
+    if not path.is_file():
+        raise ValueError(f"PDF file not found: {path}")
+    size = path.stat().st_size
+    if size <= 0 or size > 100 * 1024 * 1024:
+        raise ValueError("PDF must be between 1 byte and 100 MiB")
+    with path.open("rb") as fh:
+        head = fh.read(1024)
+        if b"%PDF-" not in head:
+            raise ValueError("File is not a valid PDF")
+        fh.seek(0)
+        offset = 0
+        stage_id = None
+        staged = None
+        while offset < size:
+            chunk = fh.read(PDF_CHUNK)
+            if not chunk:
+                break
+            final = offset + len(chunk) >= size
+            req = {
+                "op": "stagePdf",
+                "lib": lib,
+                "offset": offset,
+                "data": base64.b64encode(chunk).decode("ascii"),
+                "final": final,
+            }
+            if stage_id:
+                req["id"] = stage_id
+            res = rpc(req)
+            if not stage_id and "id" in res:
+                stage_id = res["id"]
+            if final:
+                staged = res
+            offset += len(chunk)
+    if not staged or "hash" not in staged:
+        raise ValueError("PDF staging did not complete")
+    return rpc({"op": "attachPdf", "lib": lib, "key": item_key, "pdf": staged})
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description="Read-only access to your local Zotero library from local or remote SSH chats."
+        description="Read and write your local Zotero library from local or remote SSH chats."
     )
     parser.add_argument("--lib", default="users/0", help="Library scope: users/0 or groups/<id>")
-    commands = parser.add_subparsers(dest="op", required=True)
-    commands.add_parser("status", help="Check connection, item count and group libraries")
+    commands = parser.add_subparsers(dest="cmd", required=True)
+
+    # Read commands
+    commands.add_parser("status", help="Check connection, writable status, item count and group libraries")
     commands.add_parser("collections", help="List collection tree")
     tags = commands.add_parser("tags", help="List tags in the library or a collection")
     tags.add_argument("--collection", help="8-character collection key")
@@ -141,14 +186,112 @@ def main():
     marks = commands.add_parser("annotations", help="List PDF highlights, underlines and comments")
     marks.add_argument("key", help="PDF attachment key")
     marks.add_argument("--start", type=int)
+    marks.add_argument("--include-trashed", action="store_true", dest="includeTrashed")
     text = commands.add_parser("text", help="Read PDF text by 1-based physical page range")
     text.add_argument("key", help="PDF attachment key")
     text.add_argument("--page", type=int, help="First page (1-based)")
     text.add_argument("--count", type=int, help="Number of pages (1-12)")
 
+    # Write commands
+    mkcol = commands.add_parser("create-collection", help="Create a new collection folder")
+    mkcol.add_argument("name", help="Collection name")
+    mkcol.add_argument("--parent", help="Optional parent collection key")
+
+    add = commands.add_parser("add-item", help="Create a new paper/article item")
+    add.add_argument("--title", required=True)
+    add.add_argument("--author", action="append", dest="authors", help="Author name (repeatable)")
+    add.add_argument("--publication")
+    add.add_argument("--date")
+    add.add_argument("--doi")
+    add.add_argument("--arxiv")
+    add.add_argument("--url")
+    add.add_argument("--abstract")
+    add.add_argument("--collection", help="8-character collection key")
+    add.add_argument("--tag", action="append", dest="tags", help="Tag (repeatable)")
+    add.add_argument("--pdf", help="Optional local PDF file to attach after creating")
+
+    upd = commands.add_parser("update-item", help="Update an existing item's metadata, tags or collections")
+    upd.add_argument("key", help="8-character item key")
+    upd.add_argument("--title")
+    upd.add_argument("--abstract")
+    upd.add_argument("--doi")
+    upd.add_argument("--date")
+    upd.add_argument("--publication")
+    upd.add_argument("--url")
+    upd.add_argument("--tag", action="append", dest="tags", help="Replace all tags (repeatable)")
+    upd.add_argument("--add-tag", action="append", dest="addTags", help="Add tag (repeatable)")
+    upd.add_argument("--remove-tag", action="append", dest="removeTags", help="Remove tag (repeatable)")
+    upd.add_argument("--collection", action="append", dest="collections", help="Replace collections (repeatable)")
+    upd.add_argument("--add-collection", action="append", dest="addCollections", help="Add to collection (repeatable)")
+    upd.add_argument("--remove-collection", action="append", dest="removeCollections", help="Remove from collection (repeatable)")
+
+    commands.add_parser("trash-item", help="Move an item to Zotero Trash (restorable)").add_argument("key")
+    commands.add_parser("restore-item", help="Restore an item from Zotero Trash").add_argument("key")
+
+    att = commands.add_parser("attach-pdf", help="Upload and attach a PDF file to an existing item")
+    att.add_argument("key", help="8-character parent item key")
+    att.add_argument("pdf", help="Path to PDF file")
+
+    add_ann = commands.add_parser("add-annotation", help="Create a PDF annotation")
+    add_ann.add_argument("file", help="8-character PDF attachment key")
+    add_ann.add_argument("--type", default="highlight", choices=["highlight", "underline", "image", "note"])
+    add_ann.add_argument("--page", type=int, required=True, help="1-based page number")
+    add_ann.add_argument("--rects", required=True, help="JSON array of [x1,y1,x2,y2] rects in PDF points")
+    add_ann.add_argument("--color", default="#ffd400")
+    add_ann.add_argument("--text")
+    add_ann.add_argument("--comment")
+    add_ann.add_argument("--label")
+    add_ann.add_argument("--tag", action="append", dest="tags")
+
+    upd_ann = commands.add_parser("update-annotation", help="Update a PDF annotation's comment, color or tags")
+    upd_ann.add_argument("file", help="8-character PDF attachment key")
+    upd_ann.add_argument("key", help="8-character annotation key")
+    upd_ann.add_argument("--comment")
+    upd_ann.add_argument("--color")
+    upd_ann.add_argument("--text")
+    upd_ann.add_argument("--mark-type", dest="markType", choices=["highlight", "underline"])
+    upd_ann.add_argument("--tag", action="append", dest="tags")
+
+    tr_ann = commands.add_parser("trash-annotation", help="Move an annotation to Zotero Trash")
+    tr_ann.add_argument("file", help="8-character PDF attachment key")
+    tr_ann.add_argument("key", help="8-character annotation key")
+
+    rs_ann = commands.add_parser("restore-annotation", help="Restore a trashed annotation")
+    rs_ann.add_argument("file", help="8-character PDF attachment key")
+    rs_ann.add_argument("key", help="8-character annotation key")
+
     ns = parser.parse_args()
-    args = {k: v for k, v in vars(ns).items() if v is not None and v is not False}
-    print(json.dumps(rpc(args), ensure_ascii=False))
+    cmd_map = {
+        "create-collection": "createCollection",
+        "add-item": "addItem",
+        "update-item": "updateItem",
+        "trash-item": "trashItem",
+        "restore-item": "restoreItem",
+        "add-annotation": "addAnnotation",
+        "update-annotation": "updateAnnotation",
+        "trash-annotation": "trashAnnotation",
+        "restore-annotation": "restoreAnnotation",
+    }
+
+    if ns.cmd == "attach-pdf":
+        print(json.dumps(upload_pdf(ns.lib, ns.key, ns.pdf), ensure_ascii=False))
+        return
+
+    pdf_to_attach = getattr(ns, "pdf", None)
+    args = {
+        k: v
+        for k, v in vars(ns).items()
+        if k not in ("cmd", "pdf") and v is not None and v is not False
+    }
+    args["op"] = cmd_map.get(ns.cmd, ns.cmd)
+    if args["op"] == "addAnnotation":
+        args["rects"] = json.loads(args["rects"])
+
+    result = rpc(args)
+    if ns.cmd == "add-item" and pdf_to_attach:
+        attached = upload_pdf(ns.lib, result["key"], pdf_to_attach)
+        result["attachmentKey"] = attached.get("attachmentKey")
+    print(json.dumps(result, ensure_ascii=False))
 
 
 if __name__ == "__main__":
@@ -157,7 +300,7 @@ if __name__ == "__main__":
             serve()
         else:
             main()
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
         raise SystemExit(
             f"{exc} — ensure Zotero is running locally and (on remote hosts) Remote SSH is connected in Zotero for Orca."
         )
