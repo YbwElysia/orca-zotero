@@ -4,10 +4,10 @@
 
 非官方项目，与 Zotero 官方无关；Zotero 是其所有者的商标。图标为原创示意。
 
-![文献库视图（演示数据）](docs/library.png)
-![PDF 阅读与批注（演示数据）](docs/reader.png)
+![Library view (demo data)](docs/library.png)
+![PDF reader with annotations (demo data)](docs/reader.png)
 
-> 截图使用测试用的虚构数据，不含任何真实文献、账号或主机信息。
+> Screenshots use a demo library with public papers (e.g. [Attention Is All You Need](https://arxiv.org/abs/1706.03762)); no personal data, accounts or hosts are shown.
 
 许可证：[MIT](LICENSE)（`vendor/` 内的 PDF.js 遵循其 Apache-2.0 许可）。
 
