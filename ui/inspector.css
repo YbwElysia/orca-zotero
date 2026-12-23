@@ -1,0 +1,280 @@
+#inspector {
+  --inspector-pad: 12px;
+  --inspector-section: 34px;
+  background: var(--card);
+  container-type: inline-size;
+}
+#inspector #detail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+#inspector #detailTools {
+  position: relative;
+  height: auto;
+  min-height: var(--bar);
+  margin: 0;
+  padding: 6px 7px;
+  gap: 3px;
+  background: var(--chrome);
+}
+#inspector #detailTools > button {
+  flex: none;
+  padding: 4px;
+}
+.inspector-heading {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 3px;
+}
+#inspector #title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.28;
+  user-select: text;
+}
+#inspector #authors {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+  user-select: text;
+}
+#inspectorBody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-bottom: 12px;
+}
+#inspector .inspector-group {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.inspector-group > summary {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-height: var(--inspector-section);
+  padding-inline: var(--inspector-pad);
+  list-style: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tool);
+  cursor: pointer;
+  user-select: none;
+}
+.inspector-group > summary::-webkit-details-marker {
+  display: none;
+}
+.inspector-group > summary:hover {
+  background: var(--hover);
+}
+.inspector-group > summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-inline-start: auto;
+  margin-inline-end: 4px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.inspector-group[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.inspector-group-actions {
+  position: relative;
+}
+.inspector-group-actions:has(> button:not([hidden])) summary {
+  padding-inline-end: 44px;
+}
+.inspector-group-actions > button {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: var(--inspector-pad);
+  height: 26px;
+  width: 26px;
+  padding: 0;
+  color: var(--tool);
+}
+.inspector-group-actions > button,
+#inspectorActions > button,
+#inspectorBody button.inspector-row {
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+}
+.inspector-group-actions > button:hover,
+#inspectorActions > button:not(:disabled):hover,
+#inspectorBody button.inspector-row:hover {
+  background: var(--hover);
+}
+.inspector-content {
+  margin: 0;
+  padding: 0 var(--inspector-pad) 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.inspector-content:empty,
+.inspector-content:has(> p[hidden]:only-child) {
+  display: none;
+}
+#inspector #meta {
+  display: grid;
+  grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+  column-gap: 9px;
+  row-gap: 4px;
+}
+#meta:empty {
+  padding: 0;
+}
+#meta dt {
+  color: var(--muted);
+  text-align: end;
+}
+#meta dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
+#abstract {
+  white-space: pre-wrap;
+}
+#inspectorBody .inspector-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 5px;
+  margin: 0;
+  text-align: start;
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#inspectorBody button.inspector-row {
+  width: 100%;
+  cursor: pointer;
+}
+#inspector #tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+#inspector #tags .tag-chip {
+  width: auto;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  background: color-mix(in srgb, var(--tag-c, #9333ea) 16%, var(--card));
+  color: color-mix(in srgb, var(--tag-c, #9333ea) 72%, var(--ink));
+  border: 1px solid color-mix(in srgb, var(--tag-c, #9333ea) 24%, transparent);
+}
+#inspector #tags button.tag-chip:hover {
+  background: color-mix(in srgb, var(--tag-c, #9333ea) 26%, var(--card));
+  border-color: color-mix(in srgb, var(--tag-c, #9333ea) 48%, transparent);
+}
+#tags:empty {
+  padding: 0;
+}
+.inspector-note + .inspector-note {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 6px;
+}
+.inspector-note > .inspector-row {
+  font-weight: 600;
+}
+.inspector-note p {
+  margin: 2px 4px;
+}
+#inspectorActions {
+  position: fixed;
+  inset: 0 auto auto 0;
+  margin: 0;
+  min-width: 158px;
+  max-width: calc(100vw - 12px);
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 5px 18px #0003;
+}
+#inspectorActions > button {
+  display: block;
+  width: 100%;
+  text-align: start;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+#inspectorActions #markdown {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+#inspector :is(summary, button):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+#inspector #detailRail {
+  flex: none;
+  padding: 6px 3px;
+  gap: 2px;
+  background: var(--chrome);
+}
+#inspector #detailRail button {
+  padding: 5px;
+}
+#inspector #detailRail button:disabled {
+  opacity: 0.4;
+}
+#inspector :is(.g-info, .g-text) {
+  color: var(--folder);
+}
+#inspector .g-clip {
+  color: color-mix(in srgb, #169a67 80%, var(--ink));
+}
+#inspector .g-note {
+  color: color-mix(in srgb, #c78a14 80%, var(--ink));
+}
+#inspector .g-tag {
+  color: color-mix(in srgb, #d55d42 80%, var(--ink));
+}
+#inspector .g-related {
+  color: color-mix(in srgb, #1294a3 80%, var(--ink));
+}
+#inspector .g-pen {
+  color: color-mix(in srgb, #8b6fdc 80%, var(--ink));
+}
+@container (max-width: 290px) {
+  #inspector #detailTools {
+    padding-inline: 3px;
+    gap: 0;
+  }
+  #inspector #detailTools > button {
+    padding-inline: 3px;
+  }
+  #inspector #detailRail {
+    padding-inline: 2px;
+  }
+  #inspector #detailRail button {
+    padding-inline: 3px;
+  }
+  #inspectorBody {
+    --inspector-pad: 8px;
+  }
+}

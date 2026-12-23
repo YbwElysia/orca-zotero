@@ -1,0 +1,187 @@
+/* Scope table overrides to the controller's table. Row buttons and interaction
+   styles are provided by the library, not by the column chooser. */
+#itemTable:has(> .zoteroColumns) {
+  min-width: 0;
+  overflow: auto;
+}
+#itemTable .zoteroColumns th {
+  padding-right: 6px;
+}
+#itemTable .zoteroColumns :is(th, td)[data-column]:last-child:not([data-column='pdf']) {
+  text-align: left;
+}
+#itemTable .zoteroColumns td[data-column]:last-child:not([data-column='pdf']) {
+  padding: 0 7px;
+}
+#itemTable .zoteroColumns td[data-column='title']:last-child {
+  padding-left: 11px;
+}
+#itemTable .zoteroColumns th[data-column='pdf'] {
+  right: 0;
+  z-index: 2;
+  box-shadow: -1px 0 var(--line);
+  padding-left: 5px;
+  padding-right: 4px;
+}
+.zoteroColumns tr {
+  background-color: var(--card);
+}
+#itemTable .zoteroColumns td[data-column='pdf'] {
+  position: sticky;
+  right: 0;
+  background: inherit;
+  box-shadow: -1px 0 var(--line);
+  text-align: center;
+  padding: 0;
+}
+.zoteroColumnHead {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+.zoteroColumnHead .zoteroColumnSort {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 27px;
+}
+.zoteroColumnSort span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zoteroColumnSort::after {
+  flex: none;
+  color: var(--muted);
+  white-space: pre;
+}
+.zoteroColumnHead .zoteroColumnToggle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 22px;
+  border-radius: 3px;
+}
+.zoteroColumnHead .zoteroColumnToggle:is(:hover, [aria-expanded='true']) {
+  background: var(--hover);
+}
+.zoteroColumnToggle::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  margin-top: -3px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+.zoteroColumnHead .zoteroColumnToggle::after {
+  /* The library's default sort pseudo-element applies to every button in a th. */
+  display: none;
+}
+.zoteroColumnHead button:focus-visible {
+  outline: 1px solid var(--blue);
+  outline-offset: -1px;
+}
+.zoteroColumnResize {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 5px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.zoteroColumnResize:is(:hover, :focus-visible, :active) {
+  background: color-mix(in srgb, var(--blue) 42%, transparent);
+  outline: none;
+}
+.zoteroColumnMenu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 182px;
+  max-width: calc(100vw - 8px);
+  overflow: hidden;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 6px 20px #0005;
+  font: inherit;
+  font-size: 12.5px;
+  user-select: none;
+}
+.zoteroColumnMenu:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+.zoteroColumnChoices {
+  min-height: 0;
+  max-height: 345px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.zoteroColumnChoices label,
+.zoteroColumnMenu .zoteroColumnReset {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 23px;
+  padding: 1px 7px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.zoteroColumnChoices label:has(input:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+.zoteroColumnChoices label:has(input:enabled):is(:hover, :focus-within),
+.zoteroColumnMenu .zoteroColumnReset:is(:hover, :focus-visible) {
+  background: var(--hover);
+}
+.zoteroColumnChoices input {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--blue);
+  cursor: inherit;
+}
+.zoteroColumnMenu .zoteroColumnReset {
+  flex: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin-top: 3px;
+  padding-left: 28px;
+  text-align: left;
+}
+.tag-chip-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: middle;
+}
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+  background: color-mix(in srgb, var(--tag-c, #9333ea) 16%, var(--card));
+  color: color-mix(in srgb, var(--tag-c, #9333ea) 72%, var(--ink));
+  border: 1px solid color-mix(in srgb, var(--tag-c, #9333ea) 24%, transparent);
+}
+#itemTable td[data-column='tagCount'],
+#itemTable td[data-column='tags'] {
+  text-overflow: clip;
+}

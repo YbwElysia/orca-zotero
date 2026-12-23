@@ -1,0 +1,98 @@
+#tagChoices.zoteroTagPane {
+  padding: 4px 2px 2px;
+}
+#tagChoices.zoteroTagPane .zoteroTagChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: flex-start;
+  padding: 2px 0 4px;
+}
+#tagChoices.zoteroTagPane button.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: auto;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  font-weight: 500;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--tag-c, #9333ea) 16%, var(--card));
+  color: color-mix(in srgb, var(--tag-c, #9333ea) 72%, var(--ink));
+  border: 1px solid color-mix(in srgb, var(--tag-c, #9333ea) 24%, transparent);
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
+}
+#tagChoices.zoteroTagPane button.tag-chip:hover {
+  background: color-mix(in srgb, var(--tag-c, #9333ea) 26%, var(--card));
+  border-color: color-mix(in srgb, var(--tag-c, #9333ea) 48%, transparent);
+}
+#tagChoices.zoteroTagPane button.tag-chip.selected {
+  background: color-mix(in srgb, var(--tag-c, #9333ea) 32%, var(--card));
+  border-color: var(--tag-c, #9333ea);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tag-c, #9333ea) 45%, transparent);
+  font-weight: 600;
+}
+#tagChoices.zoteroTagPane details.zoteroTagGroup {
+  border: 0;
+  margin: 2px 0 4px;
+  padding: 0;
+}
+#tagChoices.zoteroTagPane summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  color: color-mix(in srgb, var(--tag-c, var(--ink)) 58%, var(--ink));
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 5px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 4px;
+  list-style: none;
+}
+#tagChoices.zoteroTagPane summary::-webkit-details-marker {
+  display: none;
+}
+#tagChoices.zoteroTagPane summary::before {
+  content: '▸';
+  flex: none;
+  font-size: 10px;
+  color: var(--tag-c, var(--muted));
+  transition: transform 0.12s;
+}
+#tagChoices.zoteroTagPane details[open] > summary::before {
+  transform: rotate(90deg);
+}
+#tagChoices.zoteroTagPane summary:hover {
+  background: var(--hover);
+}
+#tagChoices.zoteroTagPane > small {
+  display: block;
+  padding: 2px 5px;
+}
+.zoteroTagBranch {
+  margin-inline-start: 7px;
+  padding-inline-start: 6px;
+  border-inline-start: 2px solid color-mix(in srgb, var(--tag-c, var(--line)) 35%, transparent);
+}
+#activeTag button.tag-chip {
+  padding: 2px 9px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  background: color-mix(in srgb, var(--tag-c, #9333ea) 18%, var(--card));
+  color: color-mix(in srgb, var(--tag-c, #9333ea) 74%, var(--ink));
+  border: 1px solid color-mix(in srgb, var(--tag-c, #9333ea) 32%, transparent);
+}

@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Zotero</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="library.css" />
+    <link rel="stylesheet" href="columns.css" />
+    <link rel="stylesheet" href="inspector.css" />
+    <link rel="stylesheet" href="tag-pane.css" />
+    <link rel="stylesheet" href="settings.css" />
+    <link rel="stylesheet" href="display.css" />
+    <link rel="stylesheet" href="reader.css" />
+    <link rel="stylesheet" href="reader-text.css" />
+  </head>
+  <body>
+    <div id="menuBar" role="group" aria-label="文库菜单">
+      <button id="themeButton" data-icon="sun" aria-haspopup="menu" title="主题"></button>
+      <button data-menu="file">文件</button><button data-menu="view">查看</button>
+      <button data-menu="settings">设置</button>
+      <button data-menu="help">帮助</button>
+    </div>
+    <div id="commands" class="flyout" popover></div>
+    <header id="tabStrip">
+      <button id="libraryTab" aria-pressed="true" data-icon="folder">
+        <span id="location">我的文库</span>
+      </button>
+      <div id="paperTabs" aria-label="已打开的 PDF"></div>
+      <button id="allTabs" title="已打开的标签页" data-icon="next" hidden></button>
+      <div class="toolGroup">
+        <button id="headlessPill" type="button" hidden><i class="headless-dot headless"></i><span>后台运行</span></button>
+        <button id="settingsButton" hidden></button>
+        <button id="refresh" data-icon="refresh" title="刷新文库"></button>
+      </div>
+    </header>
+    <div id="headlessMenu" class="flyout" popover></div>
+    <p id="message" hidden role="alert"></p>
+    <div id="headlessBanner" hidden></div>
+    <main>
+      <nav id="folders" aria-label="Zotero 文库目录">
+        <div class="paneBar">
+          <button id="create" data-icon="newFolder" title="新建分类"></button>
+          <button id="foldTree" data-icon="fold" title="折叠全部分类"></button>
+          <label class="libraryPicker" data-icon="library" title="切换文库"
+            ><select id="library" aria-label="切换文库">
+              <option value="users/0">我的文库</option>
+            </select></label
+          >
+          <button id="findFolders" data-icon="search" title="查找分类" aria-expanded="false"></button>
+        </div>
+        <input id="folderQuery" type="search" placeholder="查找分类" aria-label="查找分类" hidden />
+        <div id="collections"></div>
+        <div id="tagPane">
+          <div id="tagChoices" aria-label="标签树"></div>
+          <input id="tag" type="search" placeholder="按标签筛选" aria-label="按标签筛选，回车应用" />
+        </div>
+      </nav>
+      <aside id="list">
+        <div class="paneBar" id="itemTools">
+          <button
+            id="toggleFolders"
+            data-icon="left"
+            title="显示或隐藏分类"
+            aria-controls="folders"
+            aria-expanded="true"
+          ></button>
+          <button id="article" data-icon="newItem" title="导入"></button>
+          <form id="search" role="search">
+            <button type="submit" data-icon="search" title="搜索文献"></button>
+            <input
+              type="search"
+              placeholder="标题、作者、年份"
+              aria-label="搜索标题、作者、年份"
+              id="query"
+            />
+            <button type="button" id="filterButton" data-icon="filter" title="排序和筛选"></button>
+          </form>
+          <button
+            id="toggleDetails"
+            data-icon="right"
+            title="显示或隐藏条目详情"
+            aria-controls="inspector"
+            aria-expanded="true"
+          ></button>
+        </div>
+        <div id="activeTag" hidden><button title="清除标签过滤"></button></div>
+        <div id="filters" class="flyout" popover>
+          <label>排序方式<select id="sort"></select></label>
+          <label>按标签过滤<input id="filterTag" type="search" placeholder="输入完整标签" /></label>
+          <button id="applyFilter">应用</button>
+        </div>
+        <div id="itemTable">
+          <table aria-label="文献条目">
+            <thead></thead>
+            <tbody id="items"></tbody>
+          </table>
+        </div>
+        <footer id="paging">
+          <button id="prev" data-icon="prev" title="上一页"></button><small id="count"></small
+          ><button id="next" data-icon="next" title="下一页"></button>
+        </footer>
+      </aside>
+      <div id="inspector">
+        <div id="emptyDetail"><span id="viewCount"></span></div>
+        <section id="detail" hidden>
+          <div class="paneBar" id="detailTools">
+            <button id="back" data-icon="prev" title="返回文献库"></button>
+            <div class="inspector-heading">
+              <h2 id="title"></h2>
+              <div id="authors" hidden></div>
+            </div>
+            <div id="readingTools">
+            </div>
+            <button id="source" data-icon="external" title="打开来源" hidden></button>
+            <button
+              id="inspectorMore"
+              data-icon="more"
+              title="更多条目操作"
+              popovertarget="inspectorActions"
+            ></button>
+            <div id="inspectorActions" popover aria-label="条目操作">
+              <button id="reload">更新详情</button>
+              <button id="modify">编辑条目…</button>
+              <button id="organize">修改所属分类…</button>
+              <button id="markdown">导出 Markdown</button>
+              <button id="bibtex">导出 BibTeX</button>
+              <button id="ris">导出 RIS</button>
+            </div>
+          </div>
+          <div id="inspectorBody">
+            <details id="entryInfo" class="inspector-group">
+              <summary data-icon="info">条目信息</summary>
+              <dl id="meta" class="inspector-content"></dl>
+            </details>
+            <details open id="entryAbstract" class="inspector-group" hidden>
+              <summary data-icon="text"><span id="abstractLabel">摘要</span></summary>
+              <p id="abstract" class="inspector-content"></p>
+            </details>
+            <div class="inspector-group-actions">
+              <details open id="entryFiles" class="inspector-group">
+                <summary data-icon="clip"><span id="fileCount">0 个附件</span></summary>
+                <div id="files" class="inspector-content"></div>
+              </details>
+              <button id="addAttachment" data-icon="plus" title="添加附件" hidden></button>
+            </div>
+            <div class="inspector-group-actions">
+              <details open id="entryCollections" class="inspector-group">
+                <summary data-icon="folder">文库和分类</summary>
+                <div id="entryCollectionItems" class="inspector-content"></div>
+              </details>
+              <button id="addToCollection" data-icon="plus" title="修改所属分类"></button>
+            </div>
+            <div class="inspector-group-actions">
+              <details open id="entryTags" class="inspector-group">
+                <summary data-icon="tag"><span id="tagCount">0 个标签</span></summary>
+                <div id="tags" class="inspector-content"></div>
+              </details>
+              <button id="addTag" data-icon="plus" title="编辑标签"></button>
+            </div>
+            <details open id="entryRelated" class="inspector-group">
+              <summary data-icon="related"><span id="relatedCount">0 个相关</span></summary>
+              <div id="relatedItems" class="inspector-content"></div>
+            </details>
+            <details open id="entryMarks" class="inspector-group">
+              <summary data-icon="pen">
+                <span>PDF 标注 · <span id="markCount"></span></span>
+              </summary>
+              <div id="marks" class="inspector-content"></div>
+            </details>
+          </div>
+        </section>
+        <nav id="detailRail" inert aria-label="条目导航">
+          <button data-section="entryInfo" data-icon="info" title="条目信息"></button>
+          <button data-section="entryAbstract" data-icon="text" title="摘要"></button>
+          <button data-section="entryFiles" data-icon="clip" title="附件"></button>
+          <button data-section="entryCollections" data-icon="folder" title="文库和分类"></button>
+          <button data-section="entryTags" data-icon="tag" title="标签"></button>
+          <button data-section="entryRelated" data-icon="related" title="相关条目"></button>
+          <button data-section="entryMarks" data-icon="pen" title="PDF 标注"></button>
+        </nav>
+      </div>
+      <section id="reader" hidden>
+        <div class="row controls">
+          <button id="close">← 详情</button
+          ><button id="showMarks" aria-controls="markRail">标注 <span id="railCount">0</span></button
+          ><button id="previous" aria-label="上一页">‹</button
+          ><input type="number" min="1" id="page" aria-label="页码" /><small id="pages"></small
+          ><button id="following" aria-label="下一页">›</button><button id="smaller">−</button
+          ><button id="fit">适宽</button><button id="bigger">＋</button
+          ><button id="region" title="拖动框选标注区域">框选</button>
+        </div>
+        <small id="tip"></small>
+        <div id="readingArea">
+          <aside id="markRail">
+            <div class="row">
+              <strong>全部标注</strong><button id="hideMarks" aria-label="收起标注">‹</button>
+            </div>
+            <input type="search" id="findMark" placeholder="搜索标注、批注和标签" />
+            <div id="colorFilter" class="swatches"></div>
+            <div id="railMarks"></div>
+          </aside>
+          <div
+            id="railResizer"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="调整标注栏宽度"
+            title="拖动调整标注栏宽度，双击重置"
+            tabindex="0"
+          ></div>
+          <div id="surface" tabindex="0" aria-label="PDF 连续阅读"></div>
+        </div>
+        <div id="selectionTools" role="toolbar" aria-label="选段操作" hidden>
+          <div class="swatches" id="palette"></div>
+          <div id="markMode">
+            <button id="highlightMode" aria-pressed="true" title="高亮"><span> A </span> 高亮</button
+            ><button id="underlineMode" aria-pressed="false" title="下划线"><u>A</u> 下划线</button>
+          </div>
+          <div class="actions">
+            <button id="translate">翻译</button><button id="explain">解释</button>
+          </div>
+          <div id="inlineResult" hidden>
+            <small id="inlineStatus" role="status"></small>
+            <textarea id="inlineText" aria-label="译文或解释" hidden></textarea>
+            <div class="actions" id="saveActions" hidden>
+              <button id="asComment">添加为批注</button><button id="copyInline">复制结果</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <dialog id="writeDialog">
+      <form id="write">
+        <h3 id="action"></h3>
+        <div id="fields"></div>
+        <p id="warning"></p>
+        <footer>
+          <button type="button" id="deleteFromEditor" class="deleteMark" hidden></button>
+          <button type="button" id="cancel">取消</button><button class="accent" id="save">保存</button>
+        </footer>
+      </form>
+    </dialog>
+    <dialog id="settingsDialog">
+      <form id="readingSettings">
+        <h3>对话设置</h3>
+        <label
+          >对话所在主机<select id="chatHost">
+            <option value="local">本机</option>
+          </select></label
+        >
+        <label>接收选段的对话<select id="chatTarget" required></select></label>
+        <p>翻译可选「直连 API」，由插件直接请求你的模型接口，不经 Orca 转发，速度最快。解释走 Orca 对话；在批注卡片上翻译或解释，会直接覆盖该批注的内容。</p>
+        <div id="routes"></div>
+        <label class="autoLabel"
+          ><input id="paperChat" type="checkbox" /> 按论文单开独立对话页（同篇复用，首轮附摘要与当前页正文）</label
+        >
+        <p>开启后，首次解释或发送某篇论文选段时，会在目标项目下为该论文单开专属对话并复用，不混入当前主对话。</p>
+        <p id="settingsStatus" role="status"></p>
+        <footer>
+          <button type="button" id="dismissSettings">取消</button
+          ><button class="accent" id="saveSettings">保存设置</button>
+        </footer>
+      </form>
+    </dialog>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

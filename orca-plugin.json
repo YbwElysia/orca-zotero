@@ -1,0 +1,39 @@
+{
+  "manifestVersion": 2,
+  "id": "zotero",
+  "name": "Zotero · 文献库",
+  "description": "Browse local Zotero libraries, read PDFs and annotate with the Zotero Local API.",
+  "version": "0.20.0",
+  "engines": { "orca": ">=1.4.291" },
+  "pluginApi": 1,
+  "execution": "trusted-worker",
+  "main": "library.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "library",
+        "title": "Zotero",
+        "icon": "book",
+        "entry": "ui/index.html",
+        "whenHidden": "keep"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "library-tab",
+        "title": "Zotero",
+        "extensions": [".zlibrary"],
+        "entry": "ui/index.html",
+        "frame": "isolated"
+      }
+    ],
+    "newFiles": [
+      {
+        "id": "tab",
+        "title": "打开 Zotero 文献库",
+        "extension": ".zlibrary",
+        "template": "library.zlibrary"
+      }
+    ]
+  }
+}

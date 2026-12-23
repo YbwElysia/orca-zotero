@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>PDF.js layer regression</title>
+    <link rel="stylesheet" href="../ui/style.css" />
+  </head>
+  <body>
+    <header><button id="refresh">Refresh library</button><output>Running…</output></header>
+    <div class="paper" style="width: 250px; height: 180px; --total-scale-factor: 1">
+      <canvas></canvas>
+      <div class="layer"></div>
+    </div>
+    <script type="module">
+      import { TextLayer } from '../vendor/pdf.min.mjs'
+      const container = document.querySelector('.layer')
+      const viewport = {
+        scale: 1,
+        rotation: 0,
+        rawDims: { pageWidth: 250, pageHeight: 180, pageX: 0, pageY: 0 },
+      }
+      // A scan with no text still makes PDF.js attach an opaque measurement canvas to body.
+      await new TextLayer({
+        textContentSource: { items: [], styles: {}, lang: 'en' },
+        container,
+        viewport,
+      }).render()
+      const helpers = [...document.querySelectorAll('body > canvas.hiddenCanvasElement')]
+      const button = document.querySelector('#refresh')
+      const { x, y } = button.getBoundingClientRect()
+      const page = document.querySelector('.paper > canvas').getBoundingClientRect()
+      const pass =
+        helpers.length > 0 &&
+        helpers.every((el) => !el.getClientRects().length) &&
+        document.elementFromPoint(x + 5, y + 5) === button &&
+        Math.round(page.width) === 250 &&
+        Math.round(page.height) === 180
+      document.querySelector('output').textContent = document.title = pass ? 'PASS' : 'FAIL'
+    </script>
+  </body>
+</html>

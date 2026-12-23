@@ -1,0 +1,30 @@
+#pdf-findbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 4px;
+  font-size: 12px;
+}
+#pdf-findbar[hidden] {
+  display: none;
+}
+#pdf-findbar input {
+  width: min(15rem, 100%);
+  min-width: 6rem;
+}
+#pdf-findbar button {
+  min-width: 24px;
+}
+#pdf-findbar span {
+  flex: 1 1 auto;
+}
+::highlight(zotero-pdf-find) {
+  background-color: #ffd000;
+  color: transparent;
+}
+::highlight(zotero-pdf-find-active) {
+  background-color: #ff6a00;
+  color: transparent;
+}

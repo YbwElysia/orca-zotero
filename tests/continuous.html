@@ -1,0 +1,1242 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Running Zotero UI test…</title>
+    <link rel="stylesheet" href="../ui/style.css" />
+    <link rel="stylesheet" href="../ui/library.css" />
+    <link rel="stylesheet" href="../ui/columns.css" />
+    <link rel="stylesheet" href="../ui/inspector.css" />
+    <link rel="stylesheet" href="../ui/tag-pane.css" />
+    <link rel="stylesheet" href="../ui/display.css" />
+    <link rel="stylesheet" href="../ui/settings.css" />
+    <link rel="stylesheet" href="../ui/reader.css" />
+    <link rel="stylesheet" href="../ui/reader-text.css" />
+  </head>
+  <body>
+    <script type="module">
+      // Run via a loopback static server. This test never contacts a real Zotero library.
+      const $ = (s) => document.querySelector(s)
+      const assert = (condition, why) => {
+        if (!condition) throw Error(why)
+      }
+      async function until(fn, why) {
+        const start = performance.now()
+        while (!fn()) {
+          if (performance.now() - start > 15000) throw Error(why)
+          await new Promise((done) => setTimeout(done, 40))
+        }
+      }
+      function samplePDF() {
+        const objects = [
+          '',
+          '',
+          '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        ]
+        const kids = []
+        const pageObjIds = []
+        for (let i = 1; i <= 24; i++) {
+          const body =
+            i === 8
+              ? 'BT /F1 12 Tf 40 500 Td ([5] J. Carreira and A. Zisserman. Quo vadis, action recognition? CVPR, 2017.) Tj 0 -18 Td (PDF page 8) Tj ET'
+              : `BT /F1 21 Tf 40 380 Td (PDF page ${i}) Tj ET`
+          const n = objects.length + 1
+          kids.push(`${n} 0 R`)
+          pageObjIds.push(n)
+          objects.push(
+            `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 ${i === 4 ? 460 : 600}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${n + 1} 0 R >>`,
+            `<< /Length ${body.length} >>\nstream\n${body}\nendstream`,
+          )
+        }
+        // Add an internal Link annotation on page 1 pointing to page 8, and a 2-item Outline.
+        const linkObj = objects.length + 1
+        objects.push(
+          `<< /Type /Annot /Subtype /Link /Rect [40 300 180 340] /Border [0 0 0] /Dest [${pageObjIds[7]} 0 R /XYZ 0 500 null] >>`,
+        )
+        objects[pageObjIds[0] - 1] = objects[pageObjIds[0] - 1].replace(
+          / >>$/,
+          ` /Annots [${linkObj} 0 R] >>`,
+        )
+        const outlineRoot = objects.length + 1
+        const item1 = outlineRoot + 1
+        const item2 = outlineRoot + 2
+        objects.push(
+          `<< /Type /Outlines /First ${item1} 0 R /Last ${item2} 0 R /Count 2 >>`,
+          `<< /Title (Section 1 Intro) /Parent ${outlineRoot} 0 R /Next ${item2} 0 R /Dest [${pageObjIds[0]} 0 R /XYZ 0 550 null] >>`,
+          `<< /Title (Section 8 Methods) /Parent ${outlineRoot} 0 R /Prev ${item1} 0 R /Dest [${pageObjIds[7]} 0 R /XYZ 0 500 null] >>`,
+        )
+        objects[0] = `<< /Type /Catalog /Pages 2 0 R /Outlines ${outlineRoot} 0 R >>`
+        objects[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`
+        let bytes = '%PDF-1.4\n',
+          xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+        for (const [i, obj] of objects.entries()) {
+          xref += String(bytes.length).padStart(10, '0') + ' 00000 n \n'
+          bytes += `${i + 1} 0 obj\n${obj}\nendobj\n`
+        }
+        return (
+          bytes +
+          xref +
+          `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${bytes.length}\n%%EOF`
+        )
+      }
+      async function test() {
+        const html = await (await fetch('../ui/index.html')).text()
+        document.body.replaceChildren(
+          ...new DOMParser().parseFromString(html, 'text/html').body.children,
+        )
+        const bytes = samplePDF(),
+          item = {
+            key: 'PAPER001',
+            version: 1,
+            title: '实验方法与比较',
+            type: 'journalArticle',
+            tags: ['#方向/驾驶员监控系统', '#方向/眼动追踪', '#模型/VideoLLM', '研究'],
+            hashTags: ['驾驶员监控系统', '眼动追踪', 'VideoLLM'],
+            authors: '作者',
+            pdf: true,
+            year: '2026',
+            lastRead: '2026-02-16T09:10:11Z',
+            rating: 4,
+            fields: [{ label: '期刊', value: 'Journal' }],
+            abstract: '练习文献\n第二行',
+            collections: ['CHILD001'],
+          },
+          file = { key: 'ATTACH01', title: 'Sample.pdf' }
+        const sample = {
+          connect: { server: 'local', groups: [] },
+          headlessStatus: {
+            mode: 'external',
+            managed: false,
+            pid: null,
+            apiReachable: true,
+            apiDisabled: false,
+            serverId: 'local',
+            executable: 'C:\\Program Files\\Zotero\\zotero.exe',
+            autoStart: false,
+            executablePath: '',
+            hasSavedAuth: true,
+          },
+          libraryTags: {
+            tags: ['#focus', '#方向/驾驶员监控系统', '#方向/眼动追踪', '#模型/VideoLLM', 'study/one'],
+          },
+          permissions: {
+            permissions: {
+              writeLibrary: true,
+              uploadAttachments: true,
+              sendModelsAndChat: true,
+              importChat: true,
+            },
+          },
+          importChat: { candidates: [{ title: 'Example', doi: '10.1234/example' }] },
+          columns: {
+            visible: ['title', 'creator', 'year', 'pdf'],
+            sort: 'year',
+            direction: 'desc',
+            widths: { creator: 140 },
+          },
+          styleSettings: {
+            palette: [
+              { name: 'limitation', color: '#f5120a' },
+              { name: '背景', color: '#ffd400' },
+              { name: '创新', color: '#00ff00' },
+              { name: '重点', color: '#ff99ff' },
+            ],
+            tag: true,
+          },
+          readingTargets: {
+            hosts: [
+              { id: 'local', name: 'local', local: true },
+              {
+                id: 'env-remote-1',
+                name: 'lab-ssh',
+                platform: 'linux',
+                ssh: true,
+                connected: true,
+                local: false,
+              },
+            ],
+            host: 'local',
+            targets: [{ id: 'local', name: 'Pi · 本对话' }],
+            agents: [{ id: 'pi', name: 'Pi' }],
+          },
+          readingPreferences: {
+            host: 'local',
+            chat: 'local',
+            translate: { agent: '', model: '', instruction: '翻译' },
+            explain: { agent: '', model: '', instruction: '解释' },
+          },
+          readingModels: {
+            models: [
+              { id: 'one/model-a', label: 'A' },
+              { id: 'two/model-b', label: 'B' },
+            ],
+          },
+          collections: [
+            { key: 'CHILD001', parent: 'ROOT0001', name: '图像', count: 1 },
+            { key: 'ROOT0001', parent: '', name: '研究', count: 0 },
+          ],
+          list: {
+            items: [
+              item,
+              { ...item, key: 'PAPER002', title: '第二项' },
+              { ...item, key: 'PAPER003', title: '第三项' },
+            ],
+            total: 3,
+          },
+          detail: {
+            item,
+            notes: '',
+            noteItems: [{ title: '笔记正文', note: '<p>Title &amp; text</p><script>ignored<\/script>' }],
+            related: [{ key: 'PAPER002', title: '第二项' }],
+            attachments: [{ key: 'ATTACH03', title: 'Other.epub', pdf: false }],
+            files: [file, { key: 'ATTACH02', title: 'Supplement.pdf' }],
+          },
+          annotations: {
+            marks: [
+              {
+                key: 'MARK1234',
+                version: 4,
+                type: 'highlight',
+                color: '#ffe500',
+                position: { pageIndex: 3, rects: [[40, 380, 145, 402]] },
+                text: 'PDF page 4 training dis-\ntribution with a long excerpt that collapses to one line',
+                comment: '重要批注正文',
+                tags: [],
+              },
+              {
+                key: 'AREA0001',
+                version: 9,
+                type: 'image',
+                color: '#f5120a',
+                position: { pageIndex: 3, rects: [[40, 260, 145, 312]] },
+                tags: ['limitation'],
+              },
+            ],
+          },
+          pdf: { size: bytes.length, id: 'session' },
+          chunk: { data: btoa(bytes) },
+        }
+        let query, proposal, patch, itemPatch, sent, imageSent, paperChatCall, changeState, permWrite, apiSave
+        let importWrite,
+          attachWrite,
+          importCall,
+          pdfOpens = 0,
+          tagReads = 0
+        const offsets = []
+        window.orca = {
+          plugin: {
+            request: async (_, q) => {
+              if (q.op === 'chunk') {
+                offsets.push(q.offset)
+                if (offsets.length === 2)
+                  throw Object.assign(Error('请求过多'), { code: 'rate_limited', retryAfterMs: 120 })
+                return { data: btoa(bytes.slice(q.offset, q.offset + Math.ceil(bytes.length / 2))) }
+              }
+              if (q.op === 'stagePDF') {
+                assert(atob(q.data) === bytes && q.offset === 0, 'wrong staged bytes')
+                return { hash: 'f'.repeat(64), size: bytes.length }
+              }
+              if (q.op === 'importPaper') {
+                importWrite = q
+                return { key: 'PAPER001' }
+              }
+              if (q.op === 'attachPDF') {
+                attachWrite = q
+                return { key: 'ATTACH99' }
+              }
+              if (q.op === 'readingTargets') {
+                return { ...sample.readingTargets, host: q.host || 'local' }
+              }
+              if (q.op === 'saveColumns') {
+                sample.columns = q.preferences
+                return { ok: true }
+              }
+              if (q.op === 'saveStyleSettings') {
+                sample.styleSettings = q.reset
+                  ? {
+                      palette: [
+                        { name: 'limitation', color: '#f5120a' },
+                        { name: '背景', color: '#ffd400' },
+                        { name: '创新', color: '#00ff00' },
+                        { name: '重点', color: '#ff99ff' },
+                      ],
+                      tag: true,
+                      custom: false,
+                    }
+                  : { palette: q.palette, tag: !!q.tag, custom: true }
+                return sample.styleSettings
+              }
+              if (q.op === 'detail') assert(q.enriched, 'not enriched')
+              if (q.op === 'list') query = q
+              if (q.op === 'libraryTags') tagReads++
+              if (q.op === 'importChat') importCall = q
+              if (q.op === 'update') {
+                itemPatch = q
+                if (!sample.libraryTags.tags.includes('#fresh')) sample.libraryTags.tags.push('#fresh')
+                return { ok: true }
+              }
+              if (q.op === 'annotations' && q.key === 'ATTACH02') return { marks: [] }
+              if (q.op === 'pdf') pdfOpens++
+              if (q.op === 'readingPaperChat') {
+                paperChatCall = q
+                return { target: '本机 · 专属对话', chat: 'paper-chat-1', reused: false }
+              }
+              if (q.op === 'readingSendImage') {
+                imageSent = q
+                return { target: '本机 · 专属对话', answer: '测试截图解释' }
+              }
+              if (q.op === 'readingSend') {
+                sent = q
+                return { target: 'Pi', answer: q.action === 'explain' ? '测试解释' : '测试译文' }
+              }
+              if (q.op === 'readingApiGet') return { baseUrl: '', hasKey: false }
+              if (q.op === 'readingApiSave') {
+                apiSave = q
+                return { baseUrl: q.baseUrl, hasKey: true }
+              }
+              if (q.op === 'readingSave') {
+                sample.readingPreferences = q.prefs
+                return q.prefs
+              }
+              if (q.op === 'trashMark' || q.op === 'restoreMark') {
+                const trash = q.op === 'trashMark'
+                assert(
+                  q.key === 'AREA0001' &&
+                    q.file === 'ATTACH01' &&
+                    q.confirm &&
+                    (!trash || q.confirmTrash),
+                  'unconfirmed or wrong annotation',
+                )
+                const state = sample.annotations
+                const from = trash ? state.marks : state.trashed,
+                  to = trash ? (state.trashed = []) : state.marks
+                const n = from.findIndex((m) => m.key === q.key)
+                assert(from[n]?.version === q.version, 'stale version')
+                to.push({ ...from.splice(n, 1)[0], version: q.version + 1 })
+                changeState = q.op
+                return { ok: true }
+              }
+              if (q.op === 'savePermissions') {
+                permWrite = q
+                return { permissions: { ...sample.permissions.permissions, ...q.changes } }
+              }
+              if (q.op === 'headlessSave') {
+                sample.headlessStatus.autoStart = Boolean(q.settings?.autoStart)
+                return sample.headlessStatus
+              }
+              if (q.op === 'headlessStart') {
+                sample.headlessStatus = {
+                  ...sample.headlessStatus,
+                  mode: 'headless',
+                  managed: true,
+                  pid: 42424,
+                }
+                return sample.headlessStatus
+              }
+              if (q.op === 'headlessSwitchDesktop' || q.op === 'headlessStop') {
+                sample.headlessStatus = {
+                  ...sample.headlessStatus,
+                  mode: q.op === 'headlessStop' ? 'stopped' : 'external',
+                  managed: false,
+                  pid: null,
+                }
+                return sample.headlessStatus
+              }
+              if (q.op === 'comment') {
+                patch = q
+                const hit = sample.annotations.marks.find((m) => m.key === q.key)
+                if (hit) {
+                  if (q.comment !== undefined) hit.comment = q.comment
+                  if (q.color !== undefined) hit.color = q.color
+                  if (q.markType !== undefined) hit.type = q.markType
+                  hit.version++
+                }
+                return { ok: true }
+              }
+              if (q.op === 'mark') {
+                proposal = q
+                const key = 'NEW' + String(sample.annotations.marks.length + 1).padStart(5, '0')
+                sample.annotations.marks.push({
+                  key,
+                  version: 1,
+                  type: q.type,
+                  color: q.color,
+                  position: { pageIndex: q.page, rects: q.rects },
+                  text: q.text || '',
+                  comment: q.comment || '',
+                  label: q.label || String(q.page + 1),
+                  tags: [],
+                })
+                return { key }
+              }
+              assert(q.op in sample, 'unexpected op ' + q.op)
+              return sample[q.op]
+            },
+          },
+        }
+        await import('../ui/main.js')
+        await until(() => $('#items button'), 'load failed')
+        // First run automatically opens the spotlight bubble tour (skippable, persisted).
+        await until(() => $('#onboardingOverlay .onboarding-bubble'), 'first-run onboarding did not open')
+        assert(
+          $('#onboardingOverlay .onboarding-bubble').textContent.includes(
+            '允许此计算机上的其他应用程序与 Zotero 通讯',
+          ) && $('#onboardingOverlay .onboarding-ring').getBoundingClientRect().width > 10,
+          'onboarding wording or spotlight ring missing',
+        )
+        $('#onboardingSkip').click()
+        await until(
+          () => !$('#onboardingOverlay') && sample.columns.onboardingDone === true,
+          'onboarding skip not saved',
+        )
+        const child = '[data-key="CHILD001"]'
+        assert($(child)?.title === '研究 / 图像', 'missing path')
+        $('.disclosure').click()
+        assert(!$(child), 'collapse failed')
+        $('.disclosure').click()
+        await $(child).onclick()
+        assert(query.collection === 'CHILD001', 'wrong scope')
+        await $('#refresh').onclick()
+        assert(query.collection === 'CHILD001', 'refresh lost selection')
+        assert(
+          $('#items tr td:nth-child(3)').textContent === '2026' && $('#items .pdfShortcut'),
+          'table schema',
+        )
+        assert(
+          query.enriched && query.columns.includes('year') && query.sort === 'year',
+          'saved columns',
+        )
+        assert(
+          !performance.getEntriesByType('resource').some((e) => e.name.includes('/vendor/pdf.')),
+          'eager PDF modules',
+        )
+        const choose = (selector, label, child) => {
+          $(selector).click()
+          const hit = (query, name) =>
+            [...document.querySelectorAll(query)].find((b) => b.textContent.includes(name)).click()
+          hit('#commands > button', label)
+          if (child) hit('.subCommands > button', child)
+        }
+        assert(
+          [...document.querySelectorAll('[data-menu]')].map((b) => b.dataset.menu).join() ===
+            'file,view,settings,help',
+          'menu bar',
+        )
+        assert(document.documentElement.dataset.theme === 'auto', 'theme default')
+        choose('[data-menu=help]', '新手指引')
+        assert(
+          $('#onboardingOverlay .onboarding-bubble') && $('#commands').children.length === 1,
+          'onboarding replay from help menu',
+        )
+        $('#onboardingNext').click()
+        assert(
+          $('#onboardingOverlay .onboarding-step').textContent.startsWith('2 /'),
+          'onboarding next step',
+        )
+        $('#onboardingSkip').click()
+        assert(!$('#onboardingOverlay'), 'onboarding close')
+        choose('[data-menu=settings]', '权限设置')
+        await until(() => $('#settingsCenter .sc-perm input'), 'permission settings pane')
+        const permBoxes = [...document.querySelectorAll('#settingsCenter .sc-perm input[type=checkbox]')]
+        assert(
+          permBoxes.length === 4 &&
+            !$('#settingsCenter').textContent.includes('共享') &&
+            $('#settingsCenter .sc-nav') &&
+            permBoxes.every(
+              (el) =>
+                Math.abs(el.getBoundingClientRect().left - permBoxes[0].getBoundingClientRect().left) < 1 &&
+                el.getBoundingClientRect().width < 32,
+            ),
+          'permissions checkboxes misaligned or stale remote options',
+        )
+        permBoxes[1].checked = false
+        permBoxes[1].dispatchEvent(new Event('change'))
+        await until(
+          () => permWrite?.changes?.uploadAttachments === false && permWrite.confirm === true,
+          'permission toggle did not save immediately',
+        )
+        $('#settingsCenter').close()
+        // Formal settings window: PDF cache controls persist and apply immediately.
+        choose('[data-menu=settings]', '设置…')
+        await until(() => $('#settingsCenter .sc-input'), 'settings window did not open')
+        const cacheDocsInput = $('#settingsCenter input.sc-input')
+        cacheDocsInput.value = '3'
+        cacheDocsInput.dispatchEvent(new Event('change'))
+        await until(() => sample.columns.cacheDocs === 3, 'cache size setting not persisted')
+        $('#settingsCenter select.sc-input').value = '256'
+        $('#settingsCenter select.sc-input').dispatchEvent(new Event('change'))
+        await until(() => sample.columns.cacheMiB === 256, 'cache memory limit not persisted')
+        assert($('#settingsCenter .sc-stats').textContent.includes('MiB'), 'cache usage line missing')
+        $('#settingsCenter').close()
+        // Headless management settings dialog
+        choose('[data-menu=settings]', 'Zotero 后台托管')
+        await until(() => $('#headlessDialog')?.open, 'headless dialog did not open')
+        $('#headlessAutoStart').checked = true
+        $('#saveHeadlessSettings').click()
+        await until(() => !$('#headlessDialog') && sample.headlessStatus.autoStart === true, 'headless settings save failed')
+        assert(!$('#manage') && !$('#manager') && !$('#bridgeButton') && !$('#bridgeDialog'), 'desk or bridge removed')
+        choose('[data-menu=file]', '导入')
+        await until(() => $('#importDialog section button')?.disabled === false, 'chat selection')
+        assert(!importCall, 'previewed chat without explicit action')
+        $('#importDialog section button').click()
+        await until(() => $('#importDialog input[type=checkbox]'), 'import preview')
+        assert(
+          importCall.source === 'chat' &&
+            importCall.chat === 'local' &&
+            importCall.confirm &&
+            !importWrite,
+          'unsafe import',
+        )
+        assert($('#importDialog section button').disabled, 'chat read should lock after chat scan')
+        $('#importDialog textarea').value = 'doi:10.1234/example'
+        $('#importDialog section button:last-of-type').click()
+        await until(() => importCall.source === 'paste' && $('#importDialog input[type=checkbox]'), 'paste preview')
+        assert(!$('#importDialog section button').disabled, 'paste should re-enable chat read')
+        $('#importDialog .accent').click()
+        await until(() => importWrite && !$('#importDialog'), 'direct import failed')
+        assert(
+          importWrite.confirm === true && importWrite.paper.doi === '10.1234/example',
+          'direct import payload',
+        )
+        if (!$('#detail').hidden) $('#back').click()
+        // "Recently Read" lives right under My Library in the collection tree (not in the View menu).
+        $('[data-menu=view]').click()
+        assert(
+          ![...document.querySelectorAll('#commands > button')].some((b) => b.textContent.includes('最近阅读')),
+          'Recently Read must not be in the View menu',
+        )
+        $('#commands').hidePopover()
+        const treeRows = [...document.querySelectorAll('#collections .folderName')]
+        assert(
+          treeRows[0].dataset.key === '' && treeRows[1].id === 'recentFolder',
+          'Recently Read should sit directly under My Library',
+        )
+        $('#recentFolder').click()
+        await until(() => query.recent && query.sort === 'lastRead' && $('.itemTitle'), 'recent view')
+        assert($('#recentFolder').getAttribute('aria-current') === 'true', 'recent entry not highlighted')
+        await $(child).onclick()
+        await until(
+          () => !query.recent && query.collection === 'CHILD001' && query.sort === 'year' && $('.itemTitle'),
+          'restore sort',
+        )
+        await until(() => $('#tagChoices [data-tag="#focus"]'), 'tag list')
+        const tagChipBtn = $('#tagChoices [data-tag="#focus"]')
+        assert(
+          tagChipBtn.classList.contains('tag-chip') &&
+            ($('#folders').hidden ||
+              tagChipBtn.getBoundingClientRect().width <
+                $('#tagChoices').getBoundingClientRect().width - 12),
+          'bottom-left tag pane should render colored pill chips',
+        )
+        $('#tagChoices [data-tag="#focus"]').click()
+        await until(() => query.tag === '#focus' && $('.itemTitle'), 'filter tag')
+        $('#activeTag button').click()
+        await until(() => !query.tag && $('.itemTitle'), 'clear tag')
+        choose('[data-menu=view]', '布局', '堆叠')
+        assert(document.documentElement.dataset.displayLayout === 'stacked', 'stacked layout')
+        choose('[data-menu=view]', '密度', '紧凑')
+        await until(() => sample.columns.display?.density === 'compact', 'display save')
+        choose('[data-menu=view]', '密度', '默认')
+        choose('[data-menu=view]', '布局', '标准')
+        const changeLanguage = () =>
+          choose('[data-menu=view]', document.documentElement.lang === 'en' ? 'Language' : '语言')
+        choose('#themeButton', '暗色')
+        const dark = getComputedStyle(document.body).backgroundColor
+        choose('#themeButton', '亮色')
+        assert(dark !== getComputedStyle(document.body).backgroundColor, 'theme did not change')
+        changeLanguage()
+        assert(
+          document.documentElement.lang === 'en' &&
+            $('[data-sort=title]').textContent === 'Title' &&
+            $('.itemTitle').textContent === item.title,
+          'language or data changed',
+        )
+        await until(
+          () => sample.columns.lang === 'en' && sample.columns.theme === 'light',
+          'save appearance',
+        )
+        changeLanguage()
+        choose('#themeButton', '暗色')
+        const drag = (el) => {
+          const dt = new DataTransfer()
+          el.dispatchEvent(
+            new DragEvent('dragstart', {
+              bubbles: true,
+              cancelable: true,
+              dataTransfer: dt,
+              ctrlKey: true,
+            }),
+          )
+          assert(dt.types.join() === 'text/plain', 'non-text drag')
+          return dt.getData('text/plain')
+        }
+        assert(drag($('.itemTitle')).includes('zotero://select/library/items/PAPER001'), 'row drag')
+        const creator = $('th[data-column=creator] .zoteroColumnResize')
+        creator.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+        await until(() => sample.columns.widths.creator === 150, 'resize')
+        $('th').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+        $('.zoteroColumnChoices input[value=rating]').click()
+        $('.zoteroColumnChoices input[value=tagCount]').click()
+        assert(
+          $('.zoteroColumnMenu:popover-open') && $('#items td[data-column=rating]').textContent === '4',
+          'column menu',
+        )
+        const hashChips = [...$('#items tr:first-child td[data-column=tagCount]').querySelectorAll('.tag-chip')]
+        assert(
+          hashChips.length === 3 &&
+            hashChips[0].textContent === '驾驶员监控系统' &&
+            hashChips[0].style.getPropertyValue('--tag-c') ===
+              hashChips[1].style.getPropertyValue('--tag-c') &&
+            hashChips[0].style.getPropertyValue('--tag-c') !==
+              hashChips[2].style.getPropertyValue('--tag-c'),
+          '#tag chips should share category color and differ across categories',
+        )
+        $('.zoteroColumnMenu button:last-child').click()
+        $('.zoteroColumnToggle').click()
+        assert(
+          $('#items td[data-column=lastRead]').textContent.includes(':') && !$('td[data-column=rating]'),
+          'reset columns',
+        )
+        await $('[data-sort=title]').onclick()
+        assert(query.sort === 'title' && query.direction === 'asc', 'table sorting')
+        await $('[data-sort=title]').onclick()
+        assert(query.direction === 'desc', 'reverse sorting')
+        assert(!$('#items input') && $('#viewCount').textContent.includes('3'), 'initial toolbar')
+        await $('#items button').onclick()
+        assert(
+          !$('#notes') &&
+            !$('#addNote') &&
+            $('#relatedItems button') &&
+            $('#fileCount').textContent.includes('3'),
+          'enhanced details (notes UI removed)',
+        )
+        assert(
+          !$('#addAttachment').hidden && $('#entryCollectionItems button').textContent.includes('图像'),
+          'collection or attachment',
+        )
+        const quoteEl = $('#marks .annotation-quote')
+        assert(
+          quoteEl &&
+            quoteEl.textContent.includes('training distribution') &&
+            !quoteEl.textContent.includes('\n') &&
+            quoteEl.title.includes('dis-\ntribution') &&
+            getComputedStyle(quoteEl).webkitLineClamp === '3',
+          '3-line clamped annotation quote preview',
+        )
+        assert(drag($('.card-page-btn')).includes('page=4&annotation=MARK1234'), 'annotation drag')
+        assert(drag($('#files button')).includes('ATTACH01?page=1'), 'attachment drag')
+        const realClick = HTMLInputElement.prototype.click
+        try {
+          HTMLInputElement.prototype.click = function () {
+            if (this.type !== 'file') return realClick.call(this)
+            const transfer = new DataTransfer()
+            transfer.items.add(new File([bytes], 'review.pdf', { type: 'application/pdf' }))
+            this.files = transfer.files
+            this.dispatchEvent(new Event('change'))
+          }
+          $('#addAttachment').click()
+        } finally {
+          HTMLInputElement.prototype.click = realClick
+        }
+        await until(() => $('#writeDialog').open, 'attachment confirm dialog')
+        assert(!attachWrite, 'must confirm before uploading attachment')
+        $('#write').requestSubmit()
+        await until(() => attachWrite && !$('#writeDialog').open, 'attachment upload failed')
+        assert(
+          attachWrite.confirm === true &&
+            attachWrite.key === 'PAPER001' &&
+            attachWrite.pdf?.hash === 'f'.repeat(64),
+          'attachment upload payload',
+        )
+        const beforeTagReads = tagReads
+        $('#modify').click()
+        $('#fields [name=title]').value = '实验方法与比较 · 修订'
+        $('#write').requestSubmit()
+        await until(() => itemPatch && !$('#writeDialog').open, 'item update not submitted')
+        assert(
+          itemPatch.title === '实验方法与比较 · 修订' &&
+            itemPatch.abstract === undefined &&
+            itemPatch.tags === undefined,
+          'unchanged multiline fields should not be patched',
+        )
+        await until(
+          () =>
+            tagReads > beforeTagReads &&
+            $('#tagChoices [data-tag="#fresh"]') &&
+            !$('#detail').hidden &&
+            $('#markCount').textContent === '2',
+          'tag cache not invalidated after edit',
+        )
+        changeLanguage()
+        assert(
+          $('#meta').textContent.includes('Journal') && $('#title').textContent === item.title,
+          'English inspector',
+        )
+        changeLanguage()
+        if (location.search.includes('inspect')) {
+          document.title = 'INSPECT'
+          return
+        }
+        await $('#files button').onclick()
+        const surface = $('#surface'),
+          page = (n) => $(`.paper[data-page="${n}"]`)
+        assert(
+          offsets.length === 3 && offsets[1] === offsets[2] && offsets[1] > 0,
+          'throttled PDF did not resume at the same offset',
+        )
+        await until(() => page(2)?.querySelector('.layer span'), 'second page not drawn')
+        assert(page(1).offsetTop + page(1).offsetHeight < page(2).offsetTop, 'pages overlap')
+        if (location.search.includes('toolbar')) {
+          document.title = 'TOOLBAR'
+          return
+        }
+        assert(
+          $('#readerVersions') && !$('#readerVersions').hidden && $('#pages').textContent === '1/24',
+          'reader toolbar',
+        )
+        // Custom annotation color palette: add a 5th color via popover editor, then restore defaults.
+        $('#readerColor').click()
+        await until(() => $('#readerColors').matches(':popover-open'), 'reader color popover')
+        assert($('#readerColors .swatch').length === undefined && $('#readerColors').querySelectorAll('.swatch').length === 4, 'initial 4 colors')
+        $('#editPaletteBtn').click()
+        await until(() => $('#paletteDialog')?.open, 'palette dialog did not open')
+        $('#addPaletteColor').click()
+        const nameInputs = [...$('#paletteDialog').querySelectorAll('.palette-name')]
+        assert(nameInputs.length === 5, 'did not add 5th palette row')
+        nameInputs[4].value = '结论'
+        nameInputs[4].dispatchEvent(new Event('input'))
+        $('#savePalette').click()
+        await until(() => !$('#paletteDialog'), 'palette dialog did not close')
+        assert(
+          $('#readerColors').querySelectorAll('.swatch').length === 5 &&
+            $('#readerColors').textContent.includes('结论'),
+          'custom 5-color palette not applied',
+        )
+        choose('[data-menu=settings]', '标注颜色…')
+        await until(() => $('#paletteDialog')?.open, 'settings palette dialog')
+        $('#resetPalette').click()
+        await until(() => !$('#paletteDialog'), 'palette reset did not close')
+        assert(
+          $('#readerColors').querySelectorAll('.swatch').length === 4,
+          'palette reset did not restore 4 colors',
+        )
+        // Help tour inside PDF reader highlights reader AI controls.
+        choose('[data-menu=help]', '新手指引')
+        assert(
+          $('#onboardingOverlay .onboarding-bubble')?.textContent.includes('本文单开专属 AI 对话页'),
+          'reader onboarding should focus on AI features',
+        )
+        $('#onboardingSkip').click()
+        assert(!$('#onboardingOverlay'), 'reader onboarding did not close')
+        choose('#readerAppearance', '夜间反色')
+        assert(
+          getComputedStyle(page(1).querySelector('canvas')).filter.includes('invert'),
+          'paper color',
+        )
+        choose('#readerAppearance', '原色')
+        $('#readerUnderline').click()
+        assert($('#underlineMode').getAttribute('aria-pressed') === 'true', 'toolbar underline')
+        $('#readerHighlight').click()
+        assert(!$('#readerNote'), 'sticky note button should be removed')
+        $('#readerInspector').click()
+        assert($('#inspector').offsetWidth > 0, 'reader inspector')
+        $('#readerInspector').click()
+        document.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, key: 'f', bubbles: true }))
+        const find = $('#pdf-findbar input')
+        assert(!$('#pdf-findbar').hidden, 'Ctrl+F')
+        find.value = 'PDF page 12'
+        find.dispatchEvent(new Event('input'))
+        await until(
+          () => $('#page').value === '12' && CSS.highlights.get('zotero-pdf-find-active')?.size,
+          'full text find',
+        )
+        $('#readerFind').click()
+        assert(!CSS.highlights.has('zotero-pdf-find-active'), 'search cleanup')
+        $('#readerBackLocation').click()
+        await until(
+          () => $('#page').value === '1' && page(2)?.querySelector('.layer span'),
+          'back location',
+        )
+        // Internal PDF link on page 1 previews target reference on hover and jumps to page 8.
+        await until(() => page(1)?.querySelector('a.pdf-link'), 'internal pdf link missing')
+        const firstLink = page(1).querySelector('a.pdf-link')
+        firstLink.dispatchEvent(new PointerEvent('pointerenter', { bubbles: false }))
+        await until(() => !$('#linkPreview').hidden, 'link hover preview did not open')
+        assert(
+          $('#linkPreview').textContent.includes('Quo vadis, action recognition'),
+          'link preview missing destination reference text',
+        )
+        $('#linkPreview .link-preview-item').click()
+        await until(
+          () =>
+            $('#page').value === '8' &&
+            $('#linkPreview').hidden &&
+            page(8)?.querySelector('.link-jump-flash'),
+          'preview click did not jump or flash destination highlight',
+        )
+        $('#readerBackLocation').click()
+        await until(() => $('#page').value === '1', 'back after link failed')
+        $('#readerForwardLocation').click()
+        await until(() => $('#page').value === '8', 'forward history failed')
+        // Outline and Thumbnails tabs in left reader rail.
+        if ($('#markRail').hidden) $('#showMarks').click()
+        $('[data-rail-tab="outline"]').click()
+        await until(() => $('.rail-outline .outline-item'), 'outline items missing')
+        assert(
+          $('.rail-outline').textContent.includes('Section 8 Methods'),
+          'outline text missing',
+        )
+        ;[...document.querySelectorAll('.rail-outline .outline-item')]
+          .find((b) => b.textContent.includes('Section 1'))
+          .click()
+        await until(() => $('#page').value === '1', 'outline jump failed')
+        $('[data-rail-tab="thumbs"]').click()
+        await until(() => $('.rail-thumbs .thumb-item canvas'), 'thumbnail did not render')
+        $('[data-rail-tab="marks"]').click()
+        if (innerWidth < 700) $('#hideMarks').click()
+        // Rotation swaps page aspect ratio and restores cleanly.
+        const beforeRotW = page(1).offsetWidth,
+          beforeRotH = page(1).offsetHeight
+        $('#readerRotate').click()
+        await until(
+          () => page(1).offsetWidth > page(1).offsetHeight && page(1).querySelector('.layer span'),
+          'rotate 90 failed',
+        )
+        $('#readerRotate').click()
+        $('#readerRotate').click()
+        $('#readerRotate').click()
+        await until(
+          () => Math.abs(page(1).offsetWidth - beforeRotW) < 4 && Math.abs(page(1).offsetHeight - beforeRotH) < 4,
+          'rotate reset failed',
+        )
+        // Spread mode lays two pages side by side on wide viewports and returns to single page.
+        if (innerWidth >= 960) {
+          $('#readerSpread').click()
+          await until(
+            () =>
+              surface.classList.contains('spread') &&
+              page(1).offsetTop === page(2).offsetTop &&
+              page(1).offsetLeft < page(2).offsetLeft,
+            'spread mode layout failed',
+          )
+          $('#readerSpread').click()
+          await until(() => !surface.classList.contains('spread'), 'spread reset failed')
+        }
+        surface.scrollTop = page(2).offsetTop - 12
+        await until(() => $('#page').value === '2', 'scroll page counter')
+        $('#page').value = '17'
+        $('#page').dispatchEvent(new Event('change'))
+        await until(
+          () => page(17)?.querySelector('.layer span') && !page(1).querySelector('canvas'),
+          'jump or eviction failed',
+        )
+        assert($('#paperTabs [aria-pressed=true]'), 'missing PDF tab')
+        assert(
+          drag($('#paperTabs [aria-pressed=true]')).includes('ATTACH01?page=17'),
+          'PDF tab page drag',
+        )
+        $('#libraryTab').click()
+        assert($('#reader').hidden, 'library tab did not return')
+        $('#paperTabs button').click()
+        await until(
+          () => $('#page').value === '17' && page(17)?.querySelector('.layer span'),
+          'tab lost page',
+        )
+        $('#bigger').click()
+        await until(
+          () => page(17)?.querySelector('.layer span') && $('#page').value === '17',
+          'zoom lost place',
+        )
+        sample.collections[0].name = '新目录名'
+        window.dispatchEvent(new Event('focus'))
+        await until(() => $(child)?.title === '研究 / 新目录名', 'external rename not reflected')
+        assert(
+          query.collection === 'CHILD001' && $('#page').value === '17' && !$('#reader').hidden,
+          'directory refresh interrupted reading',
+        )
+        $('#close').click()
+        $('#marks .annotation').click()
+        await until(
+          () => page(4)?.querySelector('.overlay div') && page(4).querySelector('.layer span'),
+          'annotation not painted',
+        )
+        choose('#readerAppearance', '夜间反色')
+        assert(
+          getComputedStyle(page(4)).backgroundColor === 'rgb(23, 23, 23)' &&
+            getComputedStyle(page(4).querySelector('.overlay > div')).mixBlendMode === 'screen' &&
+            getComputedStyle(page(4).querySelector('.layer')).mixBlendMode === 'screen',
+          'night paper or highlight blend mode',
+        )
+        choose('#readerAppearance', '护眼纸色')
+        assert(
+          getComputedStyle(page(4)).backgroundColor === 'rgb(246, 241, 230)' &&
+            getComputedStyle(page(4).querySelector('.overlay > div')).mixBlendMode === 'multiply' &&
+            getComputedStyle(page(4).querySelector('.layer')).mixBlendMode === 'multiply',
+          'sepia paper or highlight blend mode',
+        )
+        choose('#readerAppearance', '原色')
+        // Clicking a highlight in the PDF interacts with its annotation card directly (no popover):
+        // the first click opens the card, a second click starts editing, and the badge recolors.
+        const markCard = () => $('#railMarks article[data-key=MARK1234]')
+        if (markCard().classList.contains('open')) markCard().querySelector('.annotation-quote-wrap').click()
+        await until(() => markCard() && !markCard().classList.contains('open'), 'card did not collapse')
+        const markBox = page(4).querySelector('.overlay [data-key=MARK1234]').getBoundingClientRect()
+        const clickHighlight = () =>
+          page(4)
+            .querySelector('.layer')
+            .dispatchEvent(
+              new MouseEvent('click', {
+                bubbles: true,
+                clientX: markBox.left + 4,
+                clientY: markBox.top + 4,
+              }),
+            )
+        clickHighlight()
+        await until(() => markCard().classList.contains('open'), 'highlight click should open its card')
+        assert(
+          $('#markPopover').hidden && !markCard().querySelector('textarea'),
+          'first click only opens the card (no popover, no editor)',
+        )
+        clickHighlight()
+        await until(() => markCard().querySelector('textarea'), 'second click should start editing')
+        markCard().querySelector('textarea').dispatchEvent(new Event('blur'))
+        await until(() => !markCard().querySelector('textarea'), 'unchanged blur should leave edit mode')
+        markCard().querySelector('button.card-badge').click()
+        $('#railMarks .card-colors .swatch:nth-child(3)').click()
+        await until(() => patch?.color, 'card badge recolor failed')
+        patch = null
+        if (markCard().classList.contains('open')) markCard().querySelector('.annotation-quote-wrap').click()
+        await until(() => !markCard().classList.contains('open'), 'card did not collapse again')
+        const sel = getSelection()
+        sel.removeAllRanges()
+        const range = document.createRange()
+        range.selectNodeContents(page(4).querySelector('.layer span'))
+        sel.addRange(range)
+        await until(() => !$('#selectionTools').hidden, 'no automatic selection palette')
+        assert(page(4).querySelector('.selection-layer > div'), 'custom blue selection band missing')
+        assert(!proposal && !sent, 'selecting text should do nothing by itself')
+        assert($('#palette .swatch:nth-child(2)').textContent === '背景', 'named palette missing')
+        $('#underlineMode').click()
+        assert(!$('#addClip') && !$('#commentSelection') && !$('#clipNote') && !$('#asNote'), 'removed note/comment buttons must not exist')
+        // Verify #selectionTools is draggable via its drag bar, and disappears promptly when unselected.
+        const barEl = $('#selectionTools .selection-drag-bar')
+        const beforeToolRect = $('#selectionTools').getBoundingClientRect()
+        $('#selectionTools').setPointerCapture = () => {}
+        barEl.dispatchEvent(
+          new PointerEvent('pointerdown', {
+            bubbles: true,
+            button: 0,
+            pointerId: 11,
+            clientX: beforeToolRect.left + 30,
+            clientY: beforeToolRect.top + 6,
+          }),
+        )
+        $('#selectionTools').dispatchEvent(
+          new PointerEvent('pointermove', {
+            bubbles: true,
+            pointerId: 11,
+            clientX: beforeToolRect.left + 65,
+            clientY: beforeToolRect.top + 28,
+          }),
+        )
+        $('#selectionTools').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 11 }))
+        delete $('#selectionTools').setPointerCapture
+        const afterToolRect = $('#selectionTools').getBoundingClientRect()
+        assert(
+          Math.abs(afterToolRect.left - beforeToolRect.left) > 10 ||
+            Math.abs(afterToolRect.top - beforeToolRect.top) > 10,
+          'selectionTools popup should be draggable',
+        )
+        sel.removeAllRanges()
+        document.dispatchEvent(new Event('selectionchange'))
+        assert($('#selectionTools').hidden, 'selectionTools should disappear promptly when unselected')
+        const rangeAgain = document.createRange()
+        rangeAgain.selectNodeContents(page(4).querySelector('.layer span'))
+        sel.addRange(rangeAgain)
+        document.dispatchEvent(new Event('selectionchange'))
+        await until(() => !$('#selectionTools').hidden, 'selectionTools did not reopen')
+        assert(
+          drag(page(4).querySelector('.layer span')).includes('zotero://open-pdf/library/items/ATTACH01?page=4'),
+          'passage drag',
+        )
+        // Clicking a color immediately creates the annotation directly in the left rail (no New Annotation modal!).
+        $('#palette .swatch:nth-child(2)').click()
+        assert(!$('#writeDialog').open, 'clicking color must NOT open New PDF Annotation modal')
+        await until(
+          () => proposal && $('#railMarks article[data-key=NEW00003]') && !$('#markRail').hidden,
+          'instant highlight did not appear in left rail',
+        )
+        assert(
+          proposal.page === 3 &&
+            proposal.text === 'PDF page 4' &&
+            proposal.color === '#ffd400' &&
+            proposal.type === 'underline' &&
+            proposal.confirm === true,
+          'wrong annotation page or color',
+        )
+        if ($('#markRail').hidden) $('#showMarks').click()
+        assert($('#railMarks .annotation') && $('#railCount').textContent === '3', 'left rail missing')
+        // Verify color filter bar is not squished/occluded and comment is larger/darker than quote.
+        assert(
+          $('#colorFilter').getBoundingClientRect().height >= 20,
+          'colorFilter bar occluded or squished',
+        )
+        const railQuote = $('#railMarks .annotation-quote'),
+          railCommentView = $('#railMarks article[data-key=MARK1234] .card-comment-view'),
+          railHead = $('#railMarks article[data-key=MARK1234] .card-head')
+        assert(
+          $('#message').hidden &&
+            railHead.textContent.includes('页 4') &&
+            !railHead.textContent.includes('高亮') &&
+            !$('#railMarks .editMark') &&
+            !$('#railMarks .inlineCommentBtn') &&
+            railQuote &&
+            railCommentView &&
+            railCommentView.textContent === '重要批注正文' &&
+            getComputedStyle(railQuote).webkitLineClamp === '3' &&
+            getComputedStyle(railCommentView).webkitLineClamp === '3' &&
+            parseFloat(getComputedStyle(railCommentView).fontSize) >
+              parseFloat(getComputedStyle(railQuote).fontSize) &&
+            getComputedStyle(railCommentView).color !== getComputedStyle(railQuote).color,
+          'Zotero-style compact 3-line clamped card with no edit button or noisy banner',
+        )
+        // First click opens (expands) the card; the second click enters editing; saving happens on blur.
+        patch = null
+        railCommentView.click()
+        assert(
+          $('#railMarks article[data-key=MARK1234]').classList.contains('open') &&
+            !$('#railMarks article[data-key=MARK1234] textarea'),
+          'first click on the comment should only open the card',
+        )
+        $('#railMarks article[data-key=MARK1234] .card-comment-view').click()
+        const railComment = $('#railMarks article[data-key=MARK1234] .card-comment-input')
+        assert(railComment && railComment.value === '重要批注正文', 'second click did not open inline editor')
+        railComment.value = '直接编辑保存的批注'
+        railComment.dispatchEvent(new Event('input'))
+        railComment.dispatchEvent(new Event('blur'))
+        await until(
+          () =>
+            patch?.comment === '直接编辑保存的批注' &&
+            $('#railMarks article[data-key=MARK1234] .card-comment-view')?.textContent ===
+              '直接编辑保存的批注' &&
+            $('#message').hidden,
+          'inline card comment blur save failed or showed noisy banner',
+        )
+        patch = null
+        // Verify draggable resizer between #markRail and #surface works on desktop.
+        if (innerWidth > 700) {
+          const beforeW = $('#markRail').getBoundingClientRect().width
+          const resizer = $('#railResizer')
+          resizer.setPointerCapture = () => {}
+          resizer.onpointerdown({ button: 0, pointerId: 9, clientX: beforeW, preventDefault() {} })
+          resizer.onpointermove({ pointerId: 9, clientX: beforeW + 40 })
+          resizer.onpointerup({ pointerId: 9 })
+          delete resizer.setPointerCapture
+          assert(
+            $('#markRail').getBoundingClientRect().width > beforeW + 20,
+            'rail resizer did not widen markRail',
+          )
+          await until(() => Number.isFinite(sample.columns.railWidth), 'railWidth not persisted')
+          resizer.ondblclick()
+        }
+        // Region box-select captures a screenshot for AI explanation instead of opening New Annotation dialog.
+        const area = '#railMarks article[data-key=AREA0001]'
+        assert(!$(area + ' .redrawMark'), 'redrawMark button should be removed')
+        $('#region').click()
+        await until(() => surface.classList.contains('region'), 'region capture mode')
+        const layer = page(4).querySelector('.layer'),
+          bbox = layer.getBoundingClientRect()
+        layer.setPointerCapture = () => {}
+        const pointer = {
+          target: layer,
+          button: 0,
+          pointerId: 2,
+          clientX: bbox.left + 10,
+          clientY: bbox.top + 20,
+        }
+        surface.onpointerdown(pointer)
+        surface.onpointerup({ ...pointer, clientX: bbox.left + 80, clientY: bbox.top + 90 })
+        delete layer.setPointerCapture
+        assert(!$('#writeDialog').open, 'region select must not open New Annotation dialog')
+        await until(
+          () => imageSent && !$('#selectionTools').hidden && $('#inlineText').value === '测试截图解释',
+          'region screenshot AI explain failed',
+        )
+        assert(
+          imageSent.confirm === true &&
+            imageSent.clip.page === 4 &&
+            imageSent.image.startsWith('iVBOR') &&
+            !$('#regionThumb').hidden,
+          'region screenshot payload or thumbnail missing',
+        )
+        $('#selectionTools .capture-head button').click()
+        assert($('#selectionTools').hidden, 'capture popover did not dismiss')
+        $(area + ' .deleteMark').click()
+        assert(!$('#writeDialog').open, 'deleting an annotation must not open a confirmation dialog')
+        await until(
+          () => changeState === 'trashMark' && $('#railMarks .removedMarks button') && !$(area),
+          'deleted area still visible',
+        )
+        assert(
+          $('#markCount').textContent === '2' &&
+            $('#railCount').textContent === '2' &&
+            !page(4).querySelector('.overlay [data-key=AREA0001]'),
+          'stale sidebar or overlay',
+        )
+        $('#railMarks .removedMarks summary').click()
+        $('#railMarks .removedMarks button').click()
+        assert(!$('#writeDialog').open, 'restoring an annotation must not open a confirmation dialog')
+        await until(
+          () => $(area) && page(4).querySelector('.overlay [data-key=AREA0001]'),
+          'restore area',
+        )
+        assert(changeState === 'restoreMark' && !$('#marks .removedMarks'), 'stale trash')
+        if ($('#markRail').hidden) $('#showMarks').click()
+        $('#findMark').value = 'no such text'
+        $('#findMark').oninput()
+        assert(!$('#railMarks article'), 'filter')
+        $('#findMark').value = ''
+        $('#findMark').oninput()
+        assert(
+          !$('header #readingTools') &&
+            !$('#draftButton') &&
+            !$('#draftDialog') &&
+            !$('#railMarks .card-head-actions').textContent.includes('添加本段'),
+          'stale add-clip UI visible',
+        )
+        await $('#settingsButton').onclick()
+        assert(!$('#autoTranslate') && !$('#paletteSource'), 'autoTranslate and paletteSource should be removed')
+        assert(
+          [...$('#chatHost').options].some(
+            (o) => o.value === 'env-remote-1' && o.textContent.includes('lab-ssh'),
+          ),
+          'dynamic paired Orca environments missing',
+        )
+        $('#chatHost').value = 'env-remote-1'
+        await $('#chatHost').onchange()
+        assert(!$('#chatTarget').value, 'cross-host chat selection must be explicit')
+        $('#chatTarget').value = 'local'
+        assert([...$('#translateAgent').options].some((o) => o.value === 'api'), 'direct API option missing')
+        $('#translateAgent').value = 'pi'
+        await $('#translateAgent').onchange()
+        $('#translateProvider').value = 'two'
+        $('#translateProvider').onchange()
+        $('#translateModel').value = 'two/model-b'
+        $('#paperChat').checked = true
+        $('#readingSettings').requestSubmit()
+        await until(() => !$('#settingsDialog').open, 'settings')
+        assert(
+          sample.readingPreferences.host === 'env-remote-1' &&
+            sample.readingPreferences.paperChat === true &&
+            sample.readingPreferences.translate.model === 'two/model-b' &&
+            !sample.readingPreferences.explain.model,
+          'model settings mixed',
+        )
+        if (!$('#markRail').hidden && innerWidth < 700) $('#hideMarks').click()
+        // Let dialog focus restoration and the pending reader scroll settle. Zoom/resize can recycle layers.
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        await until(() => page(4)?.querySelector('.layer span'), 'lost layer after settings')
+        sel.removeAllRanges()
+        const freshRange = document.createRange()
+        freshRange.selectNodeContents(page(4).querySelector('.layer span'))
+        sel.addRange(freshRange)
+        document.dispatchEvent(new Event('selectionchange'))
+        await until(() => !$('#selectionTools').hidden, 'no selection after settings')
+        $('#translate').click()
+        await until(() => $('#inlineText').value === '测试译文', 'inline translation missing')
+        assert(!$('#inlineText').hidden, 'inline translation hidden')
+        assert(
+          sent.action === 'translate' && sent.clips[0].page === 4 && sent.clips[0].file === file.key,
+          'missing source',
+        )
+        // Clicking "添加为批注" writes directly to Zotero and appears in the left rail (no modal!).
+        proposal = null
+        $('#asComment').click()
+        assert(!$('#writeDialog').open, 'asComment must NOT open New PDF Annotation modal')
+        await until(
+          () => proposal && proposal.comment === '测试译文' && $('#railMarks article[data-key=NEW00004]'),
+          'asComment did not save directly to left rail',
+        )
+        if (!$('#markRail').hidden && innerWidth < 700) $('#hideMarks').click()
+        sel.removeAllRanges()
+        const freshRange2 = document.createRange()
+        freshRange2.selectNodeContents(page(4).querySelector('.layer span'))
+        sel.addRange(freshRange2)
+        document.dispatchEvent(new Event('selectionchange'))
+        await until(() => !$('#selectionTools').hidden, 'no selection for explain')
+        $('#explain').click()
+        await until(() => $('#inlineText').value === '测试解释', 'explanation missing')
+        assert(
+          sent.action === 'explain' &&
+            sent.paperContext?.abstract?.includes('练习文献') &&
+            sent.paperContext?.pagesText?.includes('PDF page 4'),
+          'direct explanation with paper context',
+        )
+        assert(!$('#saveActions').hidden && !$('#copyInline').hidden && !$('#asNote'), 'copy result available without notes')
+        // Translate on a left-rail card overwrites that annotation's comment; no results dialog exists anymore.
+        if ($('#markRail').hidden) $('#showMarks').click()
+        assert(!$('#resultsDialog') && !$('#resultsButton'), 'results history UI must be removed')
+        ;[...$('#railMarks article[data-key=MARK1234] .card-head-actions').querySelectorAll('button')]
+          .find((b) => b.textContent === '翻译')
+          .click()
+        await until(
+          () => patch?.key === 'MARK1234' && patch.comment === '测试译文',
+          'sidebar card translate did not overwrite the comment',
+        )
+        await until(
+          () => $('#railMarks article[data-key=MARK1234] .card-comment-view')?.textContent === '测试译文',
+          'card did not show the overwritten comment',
+        )
+        ;[...$('#railMarks article[data-key=MARK1234] .card-head-actions').querySelectorAll('button')]
+          .find((b) => b.textContent === '解释')
+          .click()
+        await until(
+          () => patch?.key === 'MARK1234' && patch.comment === '测试解释',
+          'sidebar card explain did not overwrite the comment',
+        )
+        $('#readerPaperChat').click()
+        await until(
+          () => paperChatCall && $('#readerPaperChat').classList.contains('active'),
+          'paper chat toolbar button',
+        )
+        assert(
+          paperChatCall.confirm === true &&
+            paperChatCall.paperContext.item === 'PAPER001' &&
+            paperChatCall.paperContext.abstract.includes('练习文献') &&
+            paperChatCall.paperContext.pagesText.includes('PDF page 4'),
+          'paper chat payload',
+        )
+        assert(
+          !$('.page-error') && document.querySelectorAll('.paper canvas').length < 10,
+          'page error or canvas leak',
+        )
+        $('#close').click()
+        await $('#files button:last-child').onclick()
+        assert(!$('#allTabs').hidden && $('#paperTabs').children.length === 2, 'second tab')
+        const opensBeforeCacheSwitch = pdfOpens
+        $('#allTabs').click()
+        $('#commands button:nth-child(2)').click()
+        await until(
+          () => $('#page').value === '4' && page(4)?.querySelector('.layer span'),
+          'multiple tabs lost page',
+        )
+        assert(pdfOpens === opensBeforeCacheSwitch, 'switching back to cached PDF should not reload')
+        $('#paperTabs div:last-child button:last-child').click()
+        assert($('#allTabs').hidden && !$('#reader').hidden, 'closing inactive tab')
+        $('#libraryTab').click()
+        if (!$('#detail').hidden) $('#back').click()
+        assert(
+          [document.body, $('#tabStrip'), $('#itemTools')].every(
+            (el) => el.scrollWidth <= el.clientWidth,
+          ) && $('#query').offsetWidth > 35,
+          'toolbar overflow',
+        )
+        document.title = 'PASS'
+      }
+      test().catch((e) => {
+        document.title = 'FAIL: ' + e.message
+        console.error(e)
+      })
+    </script>
+  </body>
+</html>
