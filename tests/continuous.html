@@ -935,6 +935,11 @@
         await until(() => $('#page').value === '1', 'outline jump failed')
         $('[data-rail-tab="thumbs"]').click()
         await until(() => $('.rail-thumbs .thumb-item canvas'), 'thumbnail did not render')
+        $('.rail-thumbs .thumb-item[data-page="2"]').click()
+        await until(() => $('#page').value === '2', 'thumbnail jump failed')
+        assert(!page(2)?.querySelector('.link-jump-flash'), 'thumbnail jump should not flash link highlight')
+        $('.rail-thumbs .thumb-item[data-page="1"]').click()
+        await until(() => $('#page').value === '1', 'thumbnail jump back failed')
         $('[data-rail-tab="marks"]').click()
         if (innerWidth < 700) $('#hideMarks').click()
         // Rotation swaps page aspect ratio and restores cleanly.

@@ -123,7 +123,8 @@ export function reader({
   const pageLabel = (n) => labels?.[n - 1] || String(n)
   const nav = readerNav({
     rail: $('#markRail'),
-    go: (n, target) => stack.go(n, target ? { ...target, jumpFlash: true } : { jumpFlash: true }),
+    go: (n, target) =>
+      stack.go(n, target && target.topPdfY != null ? { ...target, jumpFlash: true } : target),
     openURL,
     pageLabel,
   })
