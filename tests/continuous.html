@@ -3,15 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <title>Running Zotero UI test…</title>
-    <link rel="stylesheet" href="../ui/style.css" />
-    <link rel="stylesheet" href="../ui/library.css" />
-    <link rel="stylesheet" href="../ui/columns.css" />
-    <link rel="stylesheet" href="../ui/inspector.css" />
-    <link rel="stylesheet" href="../ui/tag-pane.css" />
-    <link rel="stylesheet" href="../ui/display.css" />
-    <link rel="stylesheet" href="../ui/settings.css" />
-    <link rel="stylesheet" href="../ui/reader.css" />
-    <link rel="stylesheet" href="../ui/reader-text.css" />
+    <link rel="stylesheet" href="../ui/styles/style.css" />
+    <link rel="stylesheet" href="../ui/styles/library.css" />
+    <link rel="stylesheet" href="../ui/styles/columns.css" />
+    <link rel="stylesheet" href="../ui/styles/inspector.css" />
+    <link rel="stylesheet" href="../ui/styles/tag-pane.css" />
+    <link rel="stylesheet" href="../ui/styles/display.css" />
+    <link rel="stylesheet" href="../ui/styles/settings.css" />
+    <link rel="stylesheet" href="../ui/styles/reader.css" />
+    <link rel="stylesheet" href="../ui/styles/reader-text.css" />
   </head>
   <body>
     <script type="module">
@@ -658,9 +658,14 @@
         assert(
           tagChipBtn.classList.contains('tag-chip') &&
             ($('#folders').hidden ||
-              tagChipBtn.getBoundingClientRect().width <
-                $('#tagChoices').getBoundingClientRect().width - 12),
-          'bottom-left tag pane should render colored pill chips',
+              (tagChipBtn.getBoundingClientRect().width <
+                $('#tagChoices').getBoundingClientRect().width - 12 &&
+                Math.abs(
+                  $('#tagChoices').getBoundingClientRect().right -
+                    $('#collections').getBoundingClientRect().right,
+                ) <= 1 &&
+                $('#tagChoices').scrollWidth <= $('#tagChoices').clientWidth + 1)),
+          'bottom-left tag pane should render aligned colored pill chips without horizontal overflow',
         )
         $('#tagChoices [data-tag="#focus"]').click()
         await until(() => query.tag === '#focus' && $('.itemTitle'), 'filter tag')
@@ -857,7 +862,7 @@
         // Help tour inside PDF reader highlights reader AI controls.
         choose('[data-menu=help]', '新手指引')
         assert(
-          $('#onboardingOverlay .onboarding-bubble')?.textContent.includes('本文单开专属 AI 对话页'),
+          $('#onboardingOverlay .onboarding-bubble')?.textContent.includes('发送本文上下文到阅读对话'),
           'reader onboarding should focus on AI features',
         )
         $('#onboardingSkip').click()
@@ -1028,7 +1033,7 @@
         clickHighlight()
         await until(() => markCard().classList.contains('open'), 'highlight click should open its card')
         assert(
-          $('#markPopover').hidden && !markCard().querySelector('textarea'),
+          !$('#markPopover') && !markCard().querySelector('textarea'),
           'first click only opens the card (no popover, no editor)',
         )
         clickHighlight()
@@ -1239,7 +1244,7 @@
           'stale add-clip UI visible',
         )
         await $('#settingsButton').onclick()
-        assert(!$('#autoTranslate') && !$('#paletteSource'), 'autoTranslate and paletteSource should be removed')
+        assert(!$('#autoTranslate') && !$('#paletteSource') && !$('#paperChat'), 'removed settings should not exist')
         assert(
           [...$('#chatHost').options].some(
             (o) => o.value === 'env-remote-1' && o.textContent.includes('lab-ssh'),
@@ -1256,12 +1261,10 @@
         $('#translateProvider').value = 'two'
         $('#translateProvider').onchange()
         $('#translateModel').value = 'two/model-b'
-        $('#paperChat').checked = true
         $('#readingSettings').requestSubmit()
         await until(() => !$('#settingsDialog').open, 'settings')
         assert(
           sample.readingPreferences.host === 'env-remote-1' &&
-            sample.readingPreferences.paperChat === true &&
             sample.readingPreferences.translate.model === 'two/model-b' &&
             !sample.readingPreferences.explain.model,
           'model settings mixed',

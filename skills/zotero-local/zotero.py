@@ -86,37 +86,95 @@ def local_bridge_entry():
         candidate = Path(pointer.read_text(encoding="utf-8").strip())
         if candidate.is_file():
             return candidate
-    sibling = Path(__file__).resolve().parents[2] / "bridge" / "local.mjs"
+    sibling = Path(__file__).resolve().parents[2] / "src" / "ssh" / "local.mjs"
     if sibling.is_file():
         return sibling
     return None
 
 
-def rpc(args):
+def _encode_request(args):
     message = json.dumps(args, ensure_ascii=True).encode("ascii")
     if len(message) > MAX_REQUEST - 16:
         raise ValueError("Request exceeds size limit")
-    if os.name != "nt" and Path(ADDRESS).exists():
-        with socket.socket(socket.AF_UNIX) as client:
-            client.settimeout(110)
-            client.connect(ADDRESS)
-            client.sendall(message + b"\n")
-            with client.makefile("rb") as stream:
-                response = json.loads(stream.readline(MAX_REPLY + 1))
-    else:
-        entry = local_bridge_entry()
-        if entry is None:
-            if os.name != "nt":
-                raise OSError(
-                    "Zotero SSH bridge is offline. Open Zotero for Orca on your desktop, go to Settings -> Remote SSH, and connect this host."
-                )
-            raise OSError("Local Zotero plugin bridge not found. Open Zotero for Orca once to register it.")
-        response = json.loads(
-            subprocess.check_output(["node", str(entry)], input=message, timeout=115)
-        )
+    return message
+
+
+def _decode_response(raw):
+    response = json.loads(raw)
     if "error" in response:
         raise ValueError(response["error"])
     return response["data"]
+
+
+def _remote_rpc(message):
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(110)
+        client.connect(ADDRESS)
+        client.sendall(message + b"\n")
+        with client.makefile("rb") as stream:
+            return _decode_response(stream.readline(MAX_REPLY + 1))
+
+
+def _resolve_local_entry():
+    entry = local_bridge_entry()
+    if entry is None:
+        if os.name != "nt":
+            raise OSError(
+                "Zotero SSH bridge is offline. Open Zotero for Orca on your desktop, go to Settings -> Remote SSH, and connect this host."
+            )
+        raise OSError("Local Zotero plugin bridge not found. Open Zotero for Orca once to register it.")
+    return entry
+
+
+def rpc(args):
+    message = _encode_request(args)
+    if os.name != "nt" and Path(ADDRESS).exists():
+        return _remote_rpc(message)
+    entry = _resolve_local_entry()
+    return _decode_response(
+        subprocess.check_output(["node", str(entry)], input=message, timeout=115)
+    )
+
+
+class BridgeSession:
+    """Keep a single local Node bridge alive across multi-step operations (such as chunked PDF staging)."""
+
+    def __init__(self):
+        self._remote = os.name != "nt" and Path(ADDRESS).exists()
+        self._proc = None
+
+    def __enter__(self):
+        if not self._remote:
+            entry = _resolve_local_entry()
+            self._proc = subprocess.Popen(
+                ["node", str(entry)],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+            )
+        return self.call
+
+    def call(self, args):
+        message = _encode_request(args)
+        if self._remote:
+            return _remote_rpc(message)
+        if self._proc is None or self._proc.stdin is None or self._proc.stdout is None:
+            raise OSError("Local Zotero bridge session is closed")
+        self._proc.stdin.write(message + b"\n")
+        self._proc.stdin.flush()
+        reply = self._proc.stdout.readline(MAX_REPLY + 1)
+        if not reply:
+            raise OSError("Local Zotero bridge exited unexpectedly")
+        return _decode_response(reply)
+
+    def __exit__(self, exc_type, exc, tb):
+        if self._proc is not None:
+            try:
+                if self._proc.stdin:
+                    self._proc.stdin.close()
+                self._proc.wait(timeout=5)
+            except Exception:
+                self._proc.kill()
+            self._proc = None
 
 
 def upload_pdf(lib, item_key, pdf_path):
@@ -134,29 +192,38 @@ def upload_pdf(lib, item_key, pdf_path):
         offset = 0
         stage_id = None
         staged = None
-        while offset < size:
-            chunk = fh.read(PDF_CHUNK)
-            if not chunk:
-                break
-            final = offset + len(chunk) >= size
-            req = {
-                "op": "stagePdf",
-                "lib": lib,
-                "offset": offset,
-                "data": base64.b64encode(chunk).decode("ascii"),
-                "final": final,
-            }
-            if stage_id:
-                req["id"] = stage_id
-            res = rpc(req)
-            if not stage_id and "id" in res:
-                stage_id = res["id"]
-            if final:
-                staged = res
-            offset += len(chunk)
-    if not staged or "hash" not in staged:
-        raise ValueError("PDF staging did not complete")
-    return rpc({"op": "attachPdf", "lib": lib, "key": item_key, "pdf": staged})
+        with BridgeSession() as send:
+            try:
+                while offset < size:
+                    chunk = fh.read(PDF_CHUNK)
+                    if not chunk:
+                        break
+                    req = {
+                        "op": "stagePdf",
+                        "lib": lib,
+                        "offset": offset,
+                        "data": base64.b64encode(chunk).decode("ascii"),
+                    }
+                    if stage_id:
+                        req["id"] = stage_id
+                    else:
+                        req["size"] = size
+                    res = send(req)
+                    if not stage_id and "id" in res:
+                        stage_id = res["id"]
+                    if "hash" in res:
+                        staged = res
+                    offset += len(chunk)
+                if not staged or "hash" not in staged:
+                    raise ValueError("PDF staging did not complete")
+                return send({"op": "attachPdf", "lib": lib, "key": item_key, "pdf": staged})
+            except Exception:
+                if stage_id and not staged:
+                    try:
+                        send({"op": "stagePdf", "lib": lib, "id": stage_id, "offset": offset, "cancel": True})
+                    except Exception:
+                        pass
+                raise
 
 
 def main():

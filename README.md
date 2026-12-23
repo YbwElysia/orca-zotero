@@ -19,7 +19,7 @@ _Screenshots use a demo library with public papers such as [Attention Is All You
 - **Annotations**: highlights, underlines and image areas written straight to Zotero; custom color palette (1–24 colors); compact annotation cards (first click expands, second click edits); recolor from the card badge; restore deleted annotations from Zotero's trash.
 - **AI translate and explain**
   - Translate with a **direct OpenAI-compatible API** (streaming, no Orca relay), or through an Orca chat or agent.
-  - Explain through an Orca chat (local or Orca-paired remote SSH), optionally in a dedicated chat tab per paper that includes the abstract and nearby page text.
+  - Explain and send paper context (abstract + nearby pages) through **one single persistent Orca reading chat** (local or Orca-paired remote SSH), reused across papers and worker restarts without opening duplicate tabs.
   - Translating or explaining from an annotation card overwrites that annotation's comment.
   - Select a screenshot region to ask a model about a figure — works on both local and remote SSH Orca chats.
 - **Remote SSH bridge (no Zotero Cloud)**: connect any Orca-matched SSH host so remote agents get the exact same local Zotero experience (`collections`, `tags`, `recent`, `search`, `item`, `text`, `annotations`, `create-collection`, `add-item`, `update-item`, `attach-pdf`, `trash-item`, and annotation management) via an auto-synced `zotero-local` skill over OpenSSH stdio + user-private Unix socket.
@@ -72,6 +72,17 @@ Remote SSH access (`remoteBridge`) and remote library writes (`remoteWrite`) are
 - Every write to Zotero goes through Zotero's own authorization. A remembered token is kept in `~/.orca-zotero/auth.json` (`0600`).
 - Text is sent to a model only when you press Translate or Explain, and the plugin permissions (Settings → Permissions) can disable library writes, attachment uploads, and sending to models or chats.
 - The panel runs under a strict content security policy: no `eval`, no frames, no external requests.
+
+## Project Layout
+
+- `src/index.mjs` — plugin worker entrypoint wiring the four backend domains:
+  - `src/zotero/` — Zotero Local API client, metadata enrichment, tag listing, color palette, headless manager, PDF staging and attachment upload.
+  - `src/ai/` — persistent single-window Orca reading chat, direct OpenAI-compatible streaming translation, and chat-to-library paper import.
+  - `src/ssh/` — Orca-matched Remote SSH bridge lifecycle, detached stdio worker, local stdio bridge, and read-write query engine.
+  - `src/config/` — plugin permissions and persisted panel view settings.
+- `ui/` — panel frontend split by feature (`library/`, `reader/`, `settings/`, `shared/`, `styles/`).
+- `skills/zotero-local/` — synced local & remote agent skill (`SKILL.md`, `zotero.py`).
+- `tests/` — unit tests (`*.test.ts`) and browser regression tests (`continuous.html`, `pdf-layer.html`).
 
 ## Development
 

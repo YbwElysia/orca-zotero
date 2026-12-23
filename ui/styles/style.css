@@ -1,0 +1,936 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  --line: var(--orca-border, #dedfe5);
+  --bg: var(--orca-background, #f8f9fa);
+  --card: var(--orca-card, #fff);
+  --ink: var(--orca-foreground, #232534);
+  --muted: var(--orca-muted-foreground, #687082);
+  --brand: #ba3942;
+  --tint: color-mix(in srgb, var(--brand) 12%, var(--card));
+  margin: 0;
+  font:
+    13px/1.6 var(--orca-font-sans, system-ui),
+    sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+header,
+footer,
+.row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 7px 0;
+}
+footer {
+  justify-content: space-between;
+}
+input,
+button,
+select,
+textarea {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  padding: 5px 8px;
+  min-width: 0;
+}
+button {
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover,
+button.active {
+  background: var(--tint);
+  border-color: var(--brand);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button.accent {
+  background: var(--brand);
+  color: white;
+  border-color: transparent;
+}
+small,
+summary,
+#tip,
+dialog p {
+  color: var(--muted);
+  font-size: 12px;
+}
+input,
+select {
+  flex: 1;
+}
+input[type='checkbox'] {
+  flex: none;
+  width: auto;
+}
+summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+#warning {
+  color: #cd6452;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#message {
+  margin: 0;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  color: var(--ink);
+  background: var(--chrome);
+  border-bottom: 1px solid var(--line);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+[hidden] {
+  display: none !important;
+}
+main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+section,
+aside,
+nav {
+  overflow: auto;
+  padding: 12px;
+  scrollbar-width: thin;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+section {
+  flex: 1;
+}
+#detail .row,
+#tags,
+.controls {
+  flex-wrap: wrap;
+}
+#itemTable {
+  scroll-padding-top: 32px;
+  container-type: inline-size;
+}
+table {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+th,
+td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  padding: 0 7px;
+  height: 30px;
+}
+th {
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  z-index: 1;
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 12px;
+}
+th button,
+.itemTitle {
+  display: block;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 0;
+  padding: 0;
+  background: none;
+  width: 100%;
+  border-radius: 0;
+}
+th button:hover,
+.itemTitle:hover {
+  background: none;
+}
+th[aria-sort='ascending'] button::after {
+  content: ' ↑';
+}
+th[aria-sort='descending'] button::after {
+  content: ' ↓';
+}
+#items tr:nth-child(even) {
+  background: color-mix(in srgb, var(--ink) 4%, var(--card));
+}
+#items tr:hover {
+  background: color-mix(in srgb, var(--ink) 9%, var(--card));
+}
+#items tr.active {
+  background: color-mix(in srgb, #3977e6 25%, var(--card));
+}
+.pdfShortcut {
+  padding: 2px;
+  background: none;
+  border: 0;
+}
+@container (max-width:430px) {
+  th,
+  td {
+    padding-inline: 4px;
+  }
+  table {
+    font-size: 12px;
+  }
+}
+#files button {
+  display: block;
+  width: 100%;
+  text-align: center;
+  padding: 10px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin-bottom: 7px;
+}
+h2 {
+  font-size: 19px;
+  line-height: 1.36;
+  margin-bottom: 7px;
+}
+h3 {
+  font-size: 14px;
+}
+#tags button {
+  font-size: 11px;
+  border: none;
+  background: var(--tint);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+details {
+  border-block: 1px solid var(--line);
+  margin: 12px 0;
+  padding: 10px 0;
+}
+p,
+.annotation {
+  white-space: pre-wrap;
+}
+article.mark-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  margin-block: 7px;
+  overflow: hidden;
+  transition:
+    border-color 0.12s,
+    background-color 0.12s;
+}
+article.mark-card.current {
+  border-color: color-mix(in srgb, var(--color) 42%, var(--line));
+}
+article.mark-card.target {
+  border-color: var(--blue, #3973da);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--blue, #3973da) 35%, transparent);
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+.card-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+button.card-badge {
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+button.card-badge:hover {
+  background: color-mix(in srgb, var(--color) 18%, transparent);
+}
+.card-colors {
+  padding: 6px 9px;
+  gap: 7px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+}
+.card-page-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 1px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.card-page-btn:hover {
+  background: transparent;
+  color: var(--blue, #3973da);
+}
+.card-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 3px;
+  border: 1.5px solid var(--color);
+  color: var(--color);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.card-badge.is-underline {
+  text-decoration: underline;
+}
+.card-page-label {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.card-file-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+.card-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.card-head-actions button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+.card-head-actions button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.card-head-actions button.deleteMark:hover {
+  color: #e5484d;
+  background: color-mix(in srgb, #e5484d 14%, transparent);
+}
+.annotation {
+  display: block;
+  width: 100%;
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 6px 9px 2px;
+  margin: 0;
+  border-radius: 0;
+  font-size: 12px;
+  white-space: normal;
+}
+.annotation:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.annotation > span.annotation-quote {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: normal;
+  border-left: 3px solid var(--color);
+  padding-left: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  word-break: break-word;
+}
+.mark-card.open .annotation > span.annotation-quote {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+.card-comment-slot {
+  padding: 4px 9px 6px;
+}
+.card-comment-view {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  border-radius: 4px;
+}
+.card-comment-view:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.card-comment-view.is-empty {
+  color: color-mix(in srgb, var(--muted) 72%, transparent);
+  font-size: 12px;
+}
+.mark-card.open .card-comment-view {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+.card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 9px 5px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.card-tags {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.actions,
+.swatches {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.actions {
+  padding: 3px 6px 6px;
+}
+.actions button {
+  background: none;
+  font-size: 12px;
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 5px;
+}
+.actions button:hover {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+button.deleteMark {
+  color: color-mix(in srgb, #e5484d 80%, var(--ink));
+}
+button.deleteMark:hover {
+  background: color-mix(in srgb, #e5484d 14%, transparent);
+}
+#save.danger {
+  background: #bf3037;
+}
+#fields blockquote {
+  margin: 0;
+  padding: 6px 10px;
+  border-inline-start: 3px solid;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 120px;
+  overflow: auto;
+  background: var(--bg);
+}
+#fields textarea[name='tags'] {
+  height: 58px;
+}
+.removedMarks {
+  border-bottom: 0;
+  font-size: 12px;
+}
+.removedMarks > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  border-inline-start: 3px solid var(--color);
+  padding-inline-start: 6px;
+}
+.removedMarks span {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.removedMarks button {
+  flex: none;
+  padding: 2px 6px;
+}
+.annotation em {
+  display: block;
+  font-style: normal;
+  margin-top: 5px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+/* Reading gets the full height: no list competing for the scroll wheel. */
+main.reading :is(#folders, #list, #inspector) {
+  display: none;
+}
+#reader {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  overflow: hidden;
+}
+.controls {
+  margin: 0;
+  justify-content: center;
+}
+.controls button {
+  font-size: 12px;
+  padding: 4px 7px;
+}
+#page {
+  flex: 0 0 58px;
+  padding: 3px;
+  text-align: center;
+}
+#tip {
+  text-align: center;
+}
+#surface {
+  background: #73768033;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+#surface:focus-visible {
+  outline: 1px solid var(--line);
+}
+.paper {
+  background: white;
+  position: relative;
+  margin: 12px auto;
+  box-shadow: 0 2px 8px #10152226;
+  transform-origin: top left;
+  isolation: isolate;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+}
+.paper:empty::before {
+  content: attr(aria-label);
+  position: absolute;
+  inset: 8px 0 auto;
+  text-align: center;
+  font-size: 12px;
+  color: #929292;
+}
+.paper .page-error {
+  color: #9a313a;
+  padding: 16px;
+}
+/* Keep PDF.js measurement canvases out of layout, including for empty scans. */
+canvas.hiddenCanvasElement {
+  display: none;
+}
+.paper > canvas,
+.layer,
+.selection-layer,
+.overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.selection-layer {
+  pointer-events: none;
+  opacity: 0.32;
+  mix-blend-mode: multiply;
+  isolation: isolate;
+}
+.selection-layer > div {
+  position: absolute;
+  background: #1a73e8;
+  border-radius: 1.5px;
+}
+.overlay {
+  pointer-events: none;
+}
+.overlay div {
+  position: absolute;
+  opacity: 0.35;
+  mix-blend-mode: multiply;
+}
+.overlay > .mark-group {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.35;
+  mix-blend-mode: multiply;
+  isolation: isolate;
+}
+.overlay > .mark-group.selected {
+  opacity: 0.48;
+  outline: none;
+}
+.overlay > .mark-group > div {
+  opacity: 1;
+  mix-blend-mode: normal;
+}
+.overlay > .mark-group.selected > div {
+  outline: 2px solid #3b78ca;
+  opacity: 1;
+}
+.layer {
+  overflow: clip;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  opacity: 0.32;
+  mix-blend-mode: multiply;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.layer[data-main-rotation='90'] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.layer[data-main-rotation='180'] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.layer[data-main-rotation='270'] {
+  transform: rotate(270deg) translateX(-100%);
+}
+.layer :is(span, br) {
+  color: transparent;
+  cursor: text;
+  position: absolute;
+  white-space: pre;
+  transform-origin: 0 0;
+}
+.layer > :not(.markedContent),
+.layer .markedContent span:not(.markedContent) {
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(var(--min-font-size-inv));
+}
+.layer ::selection {
+  background: transparent;
+  color: transparent;
+}
+.layer br::selection {
+  background: transparent;
+}
+.region .layer,
+.region .layer * {
+  user-select: none;
+  cursor: crosshair;
+  touch-action: none;
+}
+#readingArea {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  position: relative;
+}
+#surface {
+  min-width: 0;
+}
+.overlay div.selected {
+  outline: 2px solid #3b78ca;
+  opacity: 0.48;
+}
+#markRail {
+  flex: 0 0 var(--rail-width, clamp(225px, 25vw, 322px));
+  padding: 0 10px 0 2px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  background: var(--bg);
+  overflow: hidden;
+}
+#railResizer {
+  flex: 0 0 6px;
+  margin-left: -3px;
+  margin-right: -3px;
+  z-index: 2;
+  cursor: col-resize;
+  position: relative;
+  background: transparent;
+  touch-action: none;
+}
+#railResizer::after {
+  content: '';
+  position: absolute;
+  inset: 0 2px;
+  background: transparent;
+  transition: background 0.15s;
+}
+#railResizer:hover::after,
+#railResizer.dragging::after,
+#railResizer:focus-visible::after {
+  background: var(--blue, #3973da);
+}
+#markRail[hidden] + #railResizer {
+  display: none;
+}
+#markRail .row {
+  justify-content: space-between;
+  margin: 0 0 6px;
+}
+#hideMarks {
+  padding: 1px 9px;
+}
+#findMark {
+  flex: none;
+  width: 100%;
+  font-size: 12px;
+}
+#railMarks {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  padding: 2px;
+  font-size: 12px;
+}
+#colorFilter {
+  flex: none;
+}
+#colorFilter:not(:empty) {
+  margin-top: 6px;
+  margin-bottom: 4px;
+  max-height: 76px;
+  overflow: auto;
+  padding: 3px 2px;
+  gap: 7px;
+}
+#selectionTools {
+  position: fixed;
+  z-index: 10;
+  padding: 6px 8px 4px;
+  background: var(--card);
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 22px #0004;
+  width: 350px;
+  max-width: calc(100vw - 10px);
+  max-height: calc(100vh - 10px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: none;
+}
+#selectionTools .actions {
+  padding: 6px 0 0;
+  justify-content: space-around;
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+#selectionTools .swatches {
+  justify-content: space-between;
+  padding: 3px 2px 7px;
+}
+.swatches button.swatch.named {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  border-radius: 3px;
+  font-size: 12px;
+  width: auto;
+  height: 24px;
+  padding: 0 2px;
+  color: var(--ink);
+}
+.swatch.named:before {
+  content: '';
+  background: var(--swatch);
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  box-shadow: inset 0 0 0 1px #0002;
+  border-radius: 2px;
+}
+#markMode {
+  display: flex;
+  padding: 2px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  border-radius: 7px;
+}
+#markMode button {
+  flex: 1;
+  border: 0;
+  padding: 3px;
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+}
+#markMode span {
+  box-shadow: inset 0 -7px #ffd40088;
+}
+#markMode button[aria-pressed='true'] {
+  background: var(--card);
+  box-shadow: 0 1px 4px #0003;
+  color: var(--ink);
+}
+#inlineStatus {
+  display: block;
+  padding: 4px;
+  overflow-wrap: anywhere;
+}
+#inlineText {
+  background: color-mix(in srgb, var(--ink) 4%, var(--card));
+  border: none;
+  width: 100%;
+  height: min(145px, 22vh);
+  user-select: text;
+  resize: vertical;
+  line-height: 1.65;
+}
+.swatches button.swatch,
+#customColor {
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  cursor: pointer;
+  padding: 0;
+  border: 1px solid #80808045;
+}
+.swatch:hover,
+.swatch[aria-pressed='true'] {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+#customColor {
+  background: conic-gradient(#e66, #ffd400, #2a9, #2ea8e5, #e56eee, #e66);
+  overflow: hidden;
+}
+#customColor::-webkit-color-swatch-wrapper {
+  padding: 5px;
+}
+#customColor::-webkit-color-swatch {
+  border-radius: 50%;
+  border: 1px solid #fff;
+}
+#settingsDialog {
+  width: min(540px, 96vw);
+  max-height: 90vh;
+}
+#settingsDialog fieldset {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-block: 10px;
+}
+#settingsDialog legend {
+  font-weight: 600;
+}
+#settingsDialog .row select:first-child {
+  max-width: 47%;
+}
+#settingsDialog .row select:only-child {
+  max-width: none;
+}
+#settingsDialog textarea {
+  height: 76px;
+  font-size: 12px;
+}
+#settingsStatus {
+  color: #cd6452;
+}
+@media (max-width: 700px) {
+  #markRail {
+    position: absolute;
+    z-index: 3;
+    inset: 0 auto 0 0;
+    width: min(285px, 88%);
+    box-shadow: 6px 0 20px #0003;
+    padding: 8px;
+  }
+  #railResizer {
+    display: none;
+  }
+}
+dialog {
+  width: min(460px, 96vw);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  padding: 16px;
+}
+dialog::backdrop {
+  background: #15141f55;
+}
+dialog label,
+dialog :is(input, textarea, select) {
+  width: 100%;
+  display: block;
+  margin: 6px 0;
+}
+dialog input[type='checkbox'] {
+  flex: none;
+  width: auto;
+  display: inline-block;
+}
+dialog textarea {
+  height: 104px;
+  resize: vertical;
+}
+dialog input[type='color'] {
+  height: 38px;
+}
+@media (max-width: 670px) {
+  section {
+    padding: 10px;
+  }
+  #reader {
+    padding: 5px;
+  }
+  .controls {
+    gap: 4px;
+  }
+}
+
+#settingsDialog .api-fields {
+  display: grid;
+  gap: 8px;
+  margin-block: 8px;
+}
+#settingsDialog .api-fields[hidden] {
+  display: none;
+}
+#settingsDialog .api-fields label {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#settingsDialog .api-fields small {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.mark-card.ai-busy .card-comment-view {
+  opacity: 0.72;
+  font-style: italic;
+}

@@ -33,7 +33,7 @@
   "engines": { "orca": ">=1.4.291" },
   "pluginApi": 1,
   "execution": "trusted-worker",
-  "main": "library.mjs",
+  "main": "src/index.mjs",
   "contributes": {
     "panels": [
       {

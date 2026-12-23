@@ -1,22 +1,22 @@
-import { reader, swatches } from './pdf.js'
-import { normalizeDisplay, applyDisplay } from './display.mjs'
-import { openImport } from './import-dialog.mjs'
-import { createSettings } from './settings.mjs'
-import { createOnboarding } from './onboarding.mjs'
-import { createHeadlessUI } from './headless.mjs'
-import { panelClient } from './requests.mjs'
-import { createColumns, columns, unavailable, columnLabel } from './columns.mjs'
-import { t as tr } from './locale.mjs'
-import { translateStatic } from './static-i18n.mjs'
-import { englishError } from './error-en.mjs'
-import { citation, referenceDrag, dragHint } from './drag.mjs'
+import { reader, swatches } from './reader/pdf.js'
+import { normalizeDisplay, applyDisplay } from './shared/display.mjs'
+import { openImport } from './library/import-dialog.mjs'
+import { createSettings } from './settings/settings.mjs'
+import { createOnboarding } from './settings/onboarding.mjs'
+import { createHeadlessUI } from './settings/headless.mjs'
+import { panelClient } from './shared/requests.mjs'
+import { createColumns, columns, unavailable, columnLabel } from './library/columns.mjs'
+import { t as tr } from './shared/locale.mjs'
+import { translateStatic } from './shared/static-i18n.mjs'
+import { englishError } from './shared/error-en.mjs'
+import { citation, referenceDrag, dragHint } from './reader/drag.mjs'
 translateStatic(false)
 document.documentElement.dataset.theme = 'auto'
-import { renderInspector, noteText as plain } from './inspector.mjs'
-import { libraryView, icon } from './library-view.js'
-import { readingChat } from './chat.js'
-import { readingResults } from './results.js'
-import { collectionTree } from './collections.mjs'
+import { renderInspector, noteText as plain } from './library/inspector.mjs'
+import { libraryView, icon } from './library/library-view.js'
+import { readingChat } from './settings/chat.js'
+import { readingResults } from './shared/results.js'
+import { collectionTree } from './library/collections.mjs'
 const $ = (s) => document.querySelector(s)
 const routineNotice = (text) =>
   !text ||
@@ -341,8 +341,8 @@ const pdf = reader({
     })
     report(
       result.reused
-        ? tr(`已连接本文专属对话：${result.target}`, `Using paper chat: ${result.target}`)
-        : tr(`已为本文单开专属对话：${result.target}`, `Opened paper chat: ${result.target}`),
+        ? tr(`已复用阅读对话：${result.target}`, `Using reading chat: ${result.target}`)
+        : tr(`已发送本文上下文到阅读对话：${result.target}`, `Sent paper context to reading chat: ${result.target}`),
     )
     return result
   },
@@ -1205,30 +1205,10 @@ function write(action, op, payload, fields, after, options = {}) {
     cancel = $('#cancel')
   save.textContent = options.label || tr('保存', 'Save')
   save.classList.toggle('danger', !!options.danger)
-  const remove = $('#deleteFromEditor')
-  remove.hidden = !options.remove
-  remove.textContent = tr('删除标注', 'Delete Annotation')
-  remove.onclick = () => {
-    if (!save.disabled && options.remove) {
-      dialog.close()
-      options.remove()
-    }
-  }
-  if (options.preview) {
-    const preview = put(body, 'blockquote', options.preview)
-    preview.style.borderColor = options.color
-  }
   if (options.description) put(body, 'p', options.description)
+  if (options.preview) put(body, 'blockquote', options.preview)
   for (const [name, label, type, value] of fields) {
     const row = put(body, 'label', label)
-    if (type === 'markType') {
-      const menu = put(row, 'select')
-      menu.name = name
-      menu.add(new Option(tr('高亮', 'Highlight'), 'highlight'))
-      menu.add(new Option(tr('下划线', 'Underline'), 'underline'))
-      menu.value = value
-      continue
-    }
     if (type === 'collections') {
       const menu = put(row, 'select')
       menu.multiple = true
@@ -1246,19 +1226,11 @@ function write(action, op, payload, fields, after, options = {}) {
     if (type !== 'textarea') input.type = type
     input.value = value || ''
     input.name = name
-    if (name === 'comment' && payload.type === 'note') input.required = true
-    if (type === 'color') {
-      const palette = put(body, 'div')
-      palette.className = 'swatches'
-      swatches(palette, (color) => {
-        input.value = color
-      })
-    }
   }
   form.onsubmit = async (e) => {
     e.preventDefault()
     if ($('#save').disabled || context !== lib || instance !== server) return
-    save.disabled = cancel.disabled = remove.disabled = true
+    save.disabled = cancel.disabled = true
     $('#warning').textContent = tr(
       '等待 Zotero 响应，请查看授权窗口。',
       'Waiting for Zotero. Check the authorization window.',
@@ -1284,7 +1256,7 @@ function write(action, op, payload, fields, after, options = {}) {
       $('#warning').textContent = err.message
       return
     } finally {
-      save.disabled = cancel.disabled = remove.disabled = false
+      save.disabled = cancel.disabled = false
     }
     dialog.close()
     report(tr('已写入 Zotero', 'Saved to Zotero'))

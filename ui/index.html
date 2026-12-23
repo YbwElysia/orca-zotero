@@ -4,15 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Zotero</title>
-    <link rel="stylesheet" href="style.css" />
-    <link rel="stylesheet" href="library.css" />
-    <link rel="stylesheet" href="columns.css" />
-    <link rel="stylesheet" href="inspector.css" />
-    <link rel="stylesheet" href="tag-pane.css" />
-    <link rel="stylesheet" href="settings.css" />
-    <link rel="stylesheet" href="display.css" />
-    <link rel="stylesheet" href="reader.css" />
-    <link rel="stylesheet" href="reader-text.css" />
+    <link rel="stylesheet" href="styles/style.css" />
+    <link rel="stylesheet" href="styles/library.css" />
+    <link rel="stylesheet" href="styles/columns.css" />
+    <link rel="stylesheet" href="styles/inspector.css" />
+    <link rel="stylesheet" href="styles/tag-pane.css" />
+    <link rel="stylesheet" href="styles/settings.css" />
+    <link rel="stylesheet" href="styles/display.css" />
+    <link rel="stylesheet" href="styles/reader.css" />
+    <link rel="stylesheet" href="styles/reader-text.css" />
   </head>
   <body>
     <div id="menuBar" role="group" aria-label="文库菜单">
@@ -109,8 +109,6 @@
             <div class="inspector-heading">
               <h2 id="title"></h2>
               <div id="authors" hidden></div>
-            </div>
-            <div id="readingTools">
             </div>
             <button id="source" data-icon="external" title="打开来源" hidden></button>
             <button
@@ -235,7 +233,6 @@
         <div id="fields"></div>
         <p id="warning"></p>
         <footer>
-          <button type="button" id="deleteFromEditor" class="deleteMark" hidden></button>
           <button type="button" id="cancel">取消</button><button class="accent" id="save">保存</button>
         </footer>
       </form>
@@ -249,12 +246,8 @@
           </select></label
         >
         <label>接收选段的对话<select id="chatTarget" required></select></label>
-        <p>翻译可选「直连 API」，由插件直接请求你的模型接口，不经 Orca 转发，速度最快。解释走 Orca 对话；在批注卡片上翻译或解释，会直接覆盖该批注的内容。</p>
+        <p>翻译可选「直连 API」，由插件直接请求你的模型接口，不经 Orca 转发，速度最快。走 Orca 对话时，翻译与解释均复用同一个阅读窗口，不会反复新开窗口；在批注卡片上翻译或解释，会直接覆盖该批注的内容。</p>
         <div id="routes"></div>
-        <label class="autoLabel"
-          ><input id="paperChat" type="checkbox" /> 按论文单开独立对话页（同篇复用，首轮附摘要与当前页正文）</label
-        >
-        <p>开启后，首次解释或发送某篇论文选段时，会在目标项目下为该论文单开专属对话并复用，不混入当前主对话。</p>
         <p id="settingsStatus" role="status"></p>
         <footer>
           <button type="button" id="dismissSettings">取消</button
