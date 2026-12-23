@@ -8,8 +8,8 @@ const defaults = Object.freeze({
   uploadAttachments: true,
   sendModelsAndChat: true,
   importChat: true,
-  remoteBridge: true,
-  remoteWrite: true,
+  remoteBridge: false,
+  remoteWrite: false,
 })
 const legacyKeys = new Set(['remoteSharing', 'remoteProposals'])
 const messages = {
@@ -56,7 +56,7 @@ const writeOps = new Set([
   'restoreItem',
 ])
 const sendOps = new Set(['readingSend', 'readingPaperChat', 'readingSendImage'])
-const bridgeWriteOps = new Set(['bridgeStart', 'bridgeSyncSkill'])
+const bridgeWriteOps = new Set(['bridgeStart', 'bridgeSyncSkill', 'bridgeRemoveRemoteSkill'])
 const valid = (value, allowLegacy = false) =>
   value &&
   typeof value === 'object' &&

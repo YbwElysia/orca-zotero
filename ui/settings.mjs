@@ -187,13 +187,15 @@ export function createSettings({
       'p',
       'sc-note',
       t(
-        '通过本机 SSH 桥接把本地 Zotero 读写能力同步给 Orca 匹配的远程 SSH 主机，无需 Zotero 云端即可让远程对话与本机一样检索文库、建文件夹、添加/修改论文、上传 PDF 与读取正文标注。',
-        'Bridge your local Zotero to an Orca-matched SSH host over OpenSSH—no Zotero Cloud required. Remote chats get the same read & write access (search, create folders, add/edit items, attach PDFs, read text/annotations, and send area screenshots) as local chats.',
+        '可选功能（默认关闭）：启用后，可通过本机 SSH 桥接把本地 Zotero 同步给 Orca 匹配的远程 SSH 主机，无需 Zotero 云端。',
+        'Optional (disabled by default): when enabled, bridges your local Zotero to an Orca-matched SSH host over OpenSSH—no Zotero Cloud required.',
       ),
     )
     const status = el(pane, 'p', 'sc-status', t('正在读取 Orca SSH 主机…', 'Loading Orca SSH hosts…'))
     status.setAttribute('role', 'status')
     const content = el(pane, 'div', 'sc-remote-body')
+    let cachedHosts = []
+    let perms = { remoteBridge: false, remoteWrite: false }
 
     const formatHostLabel = (h) => {
       const parts = [h.name]
@@ -206,9 +208,65 @@ export function createSettings({
     const paint = (data) => {
       if (!pane.isConnected) return
       content.replaceChildren()
-      const hosts = Array.isArray(data.hosts) ? data.hosts : []
+      if (Array.isArray(data.hosts) && data.hosts.length) cachedHosts = data.hosts
+      const hosts = cachedHosts
       const cfg = data.config || {}
       const state = data.status || 'offline'
+      const bridgeEnabled = perms.remoteBridge === true
+      const writeEnabled = bridgeEnabled && perms.remoteWrite === true
+
+      const togglePerm = async (key, checked) => {
+        status.textContent = ''
+        for (const btn of content.querySelectorAll('button, input, select')) btn.disabled = true
+        try {
+          const lang = t('zh-CN', 'en')
+          const saved = await call('savePermissions', { changes: { [key]: checked }, confirm: true, lang })
+          if (saved?.permissions) perms = saved.permissions
+          else perms[key] = checked
+          if (key === 'remoteBridge' && !checked && (state === 'online' || state === 'connecting')) {
+            const stopped = await call('bridgeStop')
+            paint(stopped)
+            return
+          }
+          paint(data)
+        } catch (e) {
+          status.textContent = e.message
+          paint(data)
+        }
+      }
+
+      const optInBox = el(null, 'input', 'sc-check')
+      optInBox.id = 'remoteBridgeOptIn'
+      optInBox.type = 'checkbox'
+      optInBox.checked = bridgeEnabled
+      optInBox.setAttribute('aria-label', t('启用远程 SSH 桥接', 'Enable Remote SSH bridge'))
+      optInBox.onchange = () => togglePerm('remoteBridge', optInBox.checked)
+      row(
+        content,
+        t('启用远程 SSH 桥接', 'Enable Remote SSH bridge'),
+        t(
+          '默认关闭。开启后才允许运行 SSH 桥接、同步/卸载远程技能以及向远程对话上传框选截图。',
+          'Off by default. Turn on to allow SSH bridge connections, remote skill sync/removal, and remote area screenshot uploads.',
+        ),
+        optInBox,
+      )
+
+      const writeBox = el(null, 'input', 'sc-check')
+      writeBox.id = 'remoteWriteOptIn'
+      writeBox.type = 'checkbox'
+      writeBox.checked = perms.remoteWrite === true
+      writeBox.disabled = !bridgeEnabled
+      writeBox.setAttribute('aria-label', t('允许远程 SSH 写入文库', 'Allow remote SSH library writes'))
+      writeBox.onchange = () => togglePerm('remoteWrite', writeBox.checked)
+      row(
+        content,
+        t('允许远程 SSH 写入文库', 'Allow remote SSH library writes'),
+        t(
+          '默认关闭（仅只读）。开启后，远程 Agent 才可创建分类文件夹、添加/修改条目、上传 PDF 与管理标注。',
+          'Off by default (read-only). Turn on to let remote agents create collections, add/edit items, attach PDFs, and manage annotations.',
+        ),
+        writeBox,
+      )
 
       const badge = el(null, 'span', `sc-pill is-${state}`)
       badge.textContent =
@@ -226,15 +284,25 @@ export function createSettings({
         content,
         t('桥接状态', 'Bridge status'),
         data.error ||
-          (state === 'online'
+          (!bridgeEnabled
             ? t(
-                '远程主机上的 Agent 可直接通过 zotero-local 技能读写本机 Zotero（可在「插件权限」里单独关闭远程写入）。',
-                'Agents on this SSH host can read and write your local Zotero via zotero-local (toggle Remote SSH writes under Plugin Permissions anytime).',
+                '远程 SSH 当前未启用，请先开启上方「启用远程 SSH 桥接」开关。',
+                'Remote SSH is disabled. Turn on “Enable Remote SSH bridge” above first.',
               )
-            : t(
-                '仅在本机与所选主机间建立私有 SSH 通道，不转发端口，不上传 Zotero 密钥。',
-                'Establishes a private SSH stdio channel; no port forwarding or Zotero tokens are shared.',
-              )),
+            : state === 'online'
+              ? writeEnabled
+                ? t(
+                    '远程主机上的 Agent 可通过 zotero-local 技能读写本机 Zotero。',
+                    'Agents on this SSH host can read and write your local Zotero via zotero-local.',
+                  )
+                : t(
+                    '远程主机上的 Agent 可通过 zotero-local 技能只读访问本机 Zotero。',
+                    'Agents on this SSH host have read-only access to your local Zotero via zotero-local.',
+                  )
+              : t(
+                  '仅在本机与所选主机间建立私有 SSH stdio 通道，不转发端口，不上传 Zotero 密钥。',
+                  'Establishes a private SSH stdio channel; no port forwarding or Zotero tokens are shared.',
+                )),
         topControls,
       )
 
@@ -324,14 +392,28 @@ export function createSettings({
           status.textContent = ''
           paint(next)
           if (op === 'bridgeStart' && next.status === 'online')
-            report?.(t(`已连接远程 SSH：${next.activeHost || next.activeAlias}`, `Connected remote SSH: ${next.activeHost || next.activeAlias}`))
+            report?.(
+              t(
+                `已连接远程 SSH：${next.activeHost || next.activeAlias}`,
+                `Connected remote SSH: ${next.activeHost || next.activeAlias}`,
+              ),
+            )
           else if (op === 'bridgeSyncSkill')
             report?.(t('已同步远程 zotero-local 技能。', 'Synced remote zotero-local skill.'))
+          else if (op === 'bridgeRemoveRemoteSkill')
+            report?.(t('已移除远程 zotero-local 技能目录。', 'Removed remote zotero-local skill directories.'))
           else if (op === 'bridgeInstallLocalSkill')
             report?.(t('已安装/更新本机 zotero-local 技能。', 'Installed/updated local zotero-local skill.'))
+          else if (op === 'bridgeUninstallLocalSkill')
+            report?.(
+              t(
+                '已移除本机 zotero-local 技能目录与 bridge-entry.txt。',
+                'Removed local zotero-local skill directories and bridge-entry.txt.',
+              ),
+            )
         } catch (e) {
           status.textContent = e.message
-          for (const btn of content.querySelectorAll('button, input, select')) btn.disabled = false
+          paint(data)
         }
       }
 
@@ -350,6 +432,7 @@ export function createSettings({
           ),
         )
         startBtn.classList.add('accent')
+        startBtn.disabled = !bridgeEnabled
         actions.append(startBtn)
       }
       const syncBtn = actionButton(t('同步远程技能', 'Sync remote skill'), () =>
@@ -359,18 +442,28 @@ export function createSettings({
           t('正在向远程主机同步 zotero-local 技能…', 'Syncing zotero-local skill to remote host…'),
         ),
       )
-      actions.append(syncBtn, routeChatBtn)
+      syncBtn.disabled = !bridgeEnabled
+      const removeRemoteBtn = actionButton(t('移除远程技能', 'Remove remote skill'), () =>
+        runBridge(
+          'bridgeRemoveRemoteSkill',
+          { ...currentTarget(), confirm: true },
+          t('正在从远程主机移除 zotero-local 技能目录…', 'Removing zotero-local skill directories from remote host…'),
+        ),
+      )
+      removeRemoteBtn.id = 'removeRemoteSkillBtn'
+      removeRemoteBtn.disabled = !bridgeEnabled
+      actions.append(syncBtn, removeRemoteBtn, routeChatBtn)
       row(
         content,
         t('连接与远程技能', 'Connection & remote skill'),
         cfg.installedPaths?.length
           ? t(
-              `已自动同步到远程技能目录（${cfg.installedPaths.length} 处）：~/.agents/skills/zotero-local 等。`,
-              `Synced to ${cfg.installedPaths.length} remote skill directory(ies), including ~/.agents/skills/zotero-local.`,
+              `已同步到远程 ${cfg.installedPaths.length} 个目录（~/.agents/skills/zotero-local 及已存在的 ~/.claude、~/.codex、~/.gemini/config、~/.gemini/antigravity 下的 skills/zotero-local）。点「移除远程技能」可全部清理。`,
+              `Synced to ${cfg.installedPaths.length} remote directory(ies) (~/.agents/skills/zotero-local and existing ~/.claude, ~/.codex, ~/.gemini/config, ~/.gemini/antigravity skills/zotero-local). Click Remove remote skill to undo all writes.`,
             )
           : t(
-              '连接时会自动把 zotero-local 技能（支持读写）安装到远程主机的 ~/.agents、~/.claude、~/.codex、~/.gemini 技能目录。',
-              'Connecting automatically installs the zotero-local skill (read & write) into ~/.agents and existing ~/.claude, ~/.codex, and ~/.gemini skill folders on the remote host.',
+              '连接/同步会写入远程主机的 ~/.agents/skills/zotero-local，以及已存在的 ~/.claude/skills/zotero-local、~/.codex/skills/zotero-local、~/.gemini/config/skills/zotero-local、~/.gemini/antigravity/skills/zotero-local。可随时点「移除远程技能」全部删除。',
+              'Connecting/syncing writes SKILL.md and zotero.py to ~/.agents/skills/zotero-local and any existing ~/.claude, ~/.codex, ~/.gemini/config, and ~/.gemini/antigravity skills/zotero-local folders on the remote host. Click Remove remote skill to undo.',
             ),
         actions,
       )
@@ -379,6 +472,7 @@ export function createSettings({
       autoBox.id = 'remoteAutoConnect'
       autoBox.type = 'checkbox'
       autoBox.checked = cfg.autoConnect === true
+      autoBox.disabled = !bridgeEnabled
       autoBox.setAttribute('aria-label', t('启动时自动连接所选 SSH 主机', 'Auto-connect selected SSH host'))
       autoBox.onchange = () =>
         runBridge('bridgeSave', {
@@ -389,13 +483,14 @@ export function createSettings({
         content,
         t('打开插件时自动连接', 'Auto-connect on open'),
         t(
-          '若所选 SSH 主机在 Orca 中已连接，打开 Zotero 插件时自动恢复 SSH 桥接。',
-          'Automatically reconnect the SSH bridge on plugin open when the chosen SSH host is connected in Orca.',
+          '若已启用远程 SSH 且所选主机在 Orca 中在线，打开 Zotero 插件时自动恢复 SSH 桥接。',
+          'Automatically reconnect the SSH bridge on plugin open when Remote SSH is enabled and the host is connected in Orca.',
         ),
         autoBox,
       )
 
       const localInstalled = data.localSkill?.installed === true
+      const localRemovable = localInstalled || data.localSkill?.hasEntry === true
       const localBtn = actionButton(
         localInstalled ? t('更新本机技能', 'Update local skill') : t('安装本机技能', 'Install local skill'),
         () =>
@@ -405,27 +500,39 @@ export function createSettings({
             t('正在安装本机 zotero-local 技能…', 'Installing local zotero-local skill…'),
           ),
       )
+      localBtn.id = 'installLocalSkillBtn'
+      const removeLocalBtn = actionButton(t('移除本机技能', 'Remove local skill'), () =>
+        runBridge(
+          'bridgeUninstallLocalSkill',
+          { confirm: true },
+          t('正在移除本机 zotero-local 技能…', 'Removing local zotero-local skill…'),
+        ),
+      )
+      removeLocalBtn.id = 'removeLocalSkillBtn'
+      removeLocalBtn.disabled = !localRemovable
+      const localControls = el(null, 'div', 'sc-inline sc-wrap')
+      localControls.append(localBtn, removeLocalBtn)
       row(
         content,
         t('本机 Agent 技能', 'Local agent skill'),
-        localInstalled
-          ? t(
-              '已在本机安装 zotero-local，本机与远程对话使用完全一致的 Zotero 读写技能。',
-              'zotero-local is installed locally so local and remote chats share the exact same Zotero read & write skill.',
-            )
-          : t(
-              '安装后，本机 Agent 也能像远程主机一样直接读写 Zotero 文库、PDF 正文和标注。',
-              'Install so local agents can read and write your Zotero library, PDF text and annotations identically to remote hosts.',
-            ),
-        localBtn,
+        t(
+          '安装将写入 ~/.agents/skills/zotero-local、本机已存在的 ~/.claude/skills/zotero-local、~/.codex/skills/zotero-local、~/.gemini/config/skills/zotero-local、~/.gemini/antigravity/skills/zotero-local，以及 ~/.orca-zotero/bridge-entry.txt；点「移除本机技能」可全部清理。',
+          'Installs SKILL.md and zotero.py to ~/.agents/skills/zotero-local, any existing ~/.claude, ~/.codex, ~/.gemini/config, and ~/.gemini/antigravity skills/zotero-local folders, plus ~/.orca-zotero/bridge-entry.txt. Click Remove local skill to completely undo these writes.',
+        ),
+        localControls,
       )
     }
 
     async function load() {
       status.textContent = t('正在读取 Orca SSH 主机…', 'Loading Orca SSH hosts…')
       try {
-        const data = await call('bridgeStatus')
+        const lang = t('zh-CN', 'en')
+        const [data, permRes] = await Promise.all([
+          call('bridgeStatus'),
+          call('permissions', { lang }).catch(() => null),
+        ])
         if (!pane.isConnected) return
+        if (permRes?.permissions) perms = permRes.permissions
         status.textContent = ''
         note.after(status)
         paint(data)

@@ -62,6 +62,21 @@ const REMOTE_CAPTURE_PY = [
   'print(json.dumps({"path":str(out)}))',
 ].join('\n')
 
+const REMOTE_REMOVE_PY = [
+  'import json,pathlib,shutil',
+  'home=pathlib.Path.home()',
+  'targets=[home/".agents"/"skills"/"zotero-local"]',
+  'for parent in (home/".claude",home/".codex",home/".gemini"/"config",home/".gemini"/"antigravity"):',
+  ' targets.append(parent/"skills"/"zotero-local")',
+  'removed=[]',
+  'for d in targets:',
+  ' if d.is_symlink():',
+  '  d.unlink(); removed.append(str(d))',
+  ' elif d.is_dir():',
+  '  shutil.rmtree(d); removed.append(str(d))',
+  'print(json.dumps({"removed":removed}))',
+].join('\n')
+
 export function sshExecutable() {
   if (process.platform === 'win32' && process.env.SystemRoot)
     return join(process.env.SystemRoot, 'System32', 'OpenSSH', 'ssh.exe')
@@ -204,6 +219,24 @@ export async function deploySkillOverSsh(
   return { installed: parsed.installed.map((x) => String(x)) }
 }
 
+export async function removeSkillOverSsh(alias, { signal, spawnImpl = spawn } = {}) {
+  const remoteCmd = `python3 -I -c '${REMOTE_REMOVE_PY}'`
+  const { stdout } = await runSshCommand(alias, remoteCmd, {
+    signal,
+    timeoutMs: 25000,
+    spawnImpl,
+  })
+  const line = stdout.split(/\r?\n/).findLast((l) => l.trim().startsWith('{'))
+  let parsed
+  try {
+    parsed = JSON.parse(line || '{}')
+  } catch {
+    throw Error('远程技能卸载返回格式异常')
+  }
+  if (!Array.isArray(parsed.removed)) throw Error('远程技能卸载未返回结果')
+  return { removed: parsed.removed.map((x) => String(x)) }
+}
+
 export async function uploadCaptureOverSsh(
   alias,
   base64Png,
@@ -253,6 +286,16 @@ async function writeAtomic(path, content, mode = 0o600) {
   }
 }
 
+function localSkillTargets(home = homedir()) {
+  return [
+    join(home, '.agents', 'skills', 'zotero-local'),
+    join(home, '.claude', 'skills', 'zotero-local'),
+    join(home, '.codex', 'skills', 'zotero-local'),
+    join(home, '.gemini', 'config', 'skills', 'zotero-local'),
+    join(home, '.gemini', 'antigravity', 'skills', 'zotero-local'),
+  ]
+}
+
 export async function registerLocalBridgeEntry(
   localEntry = fileURLToPath(new URL('./local.mjs', import.meta.url)),
   home = homedir(),
@@ -264,12 +307,37 @@ export async function registerLocalBridgeEntry(
 }
 
 export async function checkLocalSkillInstalled(home = homedir()) {
-  const base = join(home, '.agents', 'skills', 'zotero-local')
-  const [hasMd, hasPy] = await Promise.all([
-    dirExists(join(base, 'SKILL.md')),
-    dirExists(join(base, 'zotero.py')),
-  ])
-  return { installed: hasMd && hasPy, path: base }
+  const found = []
+  for (const dir of localSkillTargets(home)) {
+    const [hasMd, hasPy] = await Promise.all([
+      dirExists(join(dir, 'SKILL.md')),
+      dirExists(join(dir, 'zotero.py')),
+    ])
+    if (hasMd || hasPy) found.push(dir)
+  }
+  const hasEntry = await dirExists(join(home, '.orca-zotero', 'bridge-entry.txt'))
+  return {
+    installed: found.length > 0,
+    path: found[0] || join(home, '.agents', 'skills', 'zotero-local'),
+    paths: found,
+    hasEntry,
+  }
+}
+
+export async function uninstallLocalSkill({ home = homedir() } = {}) {
+  const removed = []
+  for (const dir of localSkillTargets(home)) {
+    if (await dirExists(dir)) {
+      await rm(dir, { recursive: true, force: true })
+      removed.push(dir)
+    }
+  }
+  const entry = join(home, '.orca-zotero', 'bridge-entry.txt')
+  if (await dirExists(entry)) {
+    await rm(entry, { force: true })
+    removed.push(entry)
+  }
+  return { removed }
 }
 
 export async function installLocalSkill({

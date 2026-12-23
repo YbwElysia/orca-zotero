@@ -56,15 +56,15 @@ The plugin sends the selected text to `<base URL>/chat/completions` with streami
 - The address must use `https` (plain `http` is allowed for `localhost` only), must not contain credentials or query strings, and redirects are not followed.
 - Explanations still use an Orca chat, because they need the paper context.
 
-## Remote SSH bridge (no Zotero Cloud)
+## Remote SSH bridge (optional, opt-in, no Zotero Cloud)
 
-Open **Settings → Remote SSH** (or menu **Settings → Remote SSH…**):
+Remote SSH access (`remoteBridge`) and remote library writes (`remoteWrite`) are **disabled by default**. Open **Settings → Remote SSH** (or menu **Settings → Remote SSH…**) to opt in:
 
-1. Pick any SSH host discovered from Orca (`orca host list` / `orca environment list`), optionally adjust the SSH host alias to match your `~/.ssh/config`, and click **Connect & sync skill**.
-2. The plugin automatically syncs the `zotero-local` skill to `~/.agents/skills/zotero-local/` (and any existing `~/.claude`, `~/.codex`, or `~/.gemini` skills directories) on the remote host, then establishes a private OpenSSH stdio bridge (`BatchMode=yes`, `ClearAllForwardings=yes`, `ForwardAgent=no`, `StrictHostKeyChecking=yes`) backed by a `0600` same-UID Unix socket (`~/.local/share/orca-zotero/read.sock`).
-3. Remote agents can search your library, read PDF text and annotations, create collections, add/update/trash items, upload PDF attachments directly from the remote host, and manage annotations—all written straight to your desktop Zotero with zero Zotero Cloud sync.
-4. Click **Use for Chat & Explain** to route explanations and area screenshots to that remote Orca host, and optionally enable **Auto-connect on open** or install the same `zotero-local` skill locally for full local/remote parity.
-5. No TCP port forwarding and no Zotero API tokens are ever sent to the remote host. You can disable remote access or restrict remote SSH to read-only at any time under **Settings → Permissions**.
+1. Turn on **Enable Remote SSH bridge** (and optionally **Allow remote SSH library writes** if you want remote agents to create folders, add/edit items, attach PDFs, or manage annotations; leave it off for read-only remote access).
+2. Pick any SSH host discovered from Orca (`orca host list` / `orca environment list`), optionally adjust the SSH host alias to match your `~/.ssh/config`, and click **Connect & sync skill**.
+3. Syncing writes `SKILL.md` and `zotero.py` to `~/.agents/skills/zotero-local/` and any existing `~/.claude`, `~/.codex`, `~/.gemini/config`, or `~/.gemini/antigravity` `skills/zotero-local/` folders (and locally also writes `~/.orca-zotero/bridge-entry.txt`). Use **Remove remote skill** or **Remove local skill** in the same panel at any time to completely delete all installed skill directories and `bridge-entry.txt`.
+4. The bridge runs over a hardened OpenSSH stdio channel (`BatchMode=yes`, `ClearAllForwardings=yes`, `ForwardAgent=no`, `StrictHostKeyChecking=yes`) backed by a `0600` same-UID Unix socket (`~/.local/share/orca-zotero/read.sock`). No TCP port forwarding and no Zotero API tokens are ever sent to the remote host.
+5. Click **Use for Chat & Explain** to route explanations and area screenshots to that remote Orca host, and optionally enable **Auto-connect on open**.
 
 ## Privacy and security
 

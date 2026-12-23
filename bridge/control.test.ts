@@ -4,10 +4,13 @@ import { mkdtemp, readFile, rm, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  checkLocalSkillInstalled,
   deploySkillOverSsh,
   installLocalSkill,
   mergeOrcaSshHosts,
+  removeSkillOverSsh,
   sshArgs,
+  uninstallLocalSkill,
   uploadCaptureOverSsh,
   validSshAlias,
 } from './ssh.mjs'
@@ -88,6 +91,15 @@ test('deploySkillOverSsh and uploadCaptureOverSsh pipe payloads over stdin with 
   assert.ok(Buffer.from(payload.files['SKILL.md'], 'base64').toString('utf8').includes('zotero-local'))
   assert.ok(Buffer.from(payload.files['zotero.py'], 'base64').toString('utf8').includes('--serve'))
 
+  const removed = await removeSkillOverSsh('gpu-box', {
+    spawnImpl: fakeSpawn({
+      stdout: JSON.stringify({ removed: ['/home/u/.agents/skills/zotero-local'] }),
+      capture: (c) => (seen = c),
+    }),
+  })
+  assert.deepEqual(removed.removed, ['/home/u/.agents/skills/zotero-local'])
+  assert.equal(seen.opts.shell, false)
+
   const validPng = Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     Buffer.alloc(32, 7),
@@ -103,7 +115,7 @@ test('deploySkillOverSsh and uploadCaptureOverSsh pipe payloads over stdin with 
   assert.equal(seen.stdin.length, 40)
 })
 
-test('installLocalSkill writes bridge-entry pointer and copies skill to existing local agent folders', async (t) => {
+test('installLocalSkill writes bridge-entry pointer and uninstallLocalSkill completely removes all written files', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'zotero-home-'))
   t.after(() => rm(home, { recursive: true, force: true }))
   await mkdir(join(home, '.gemini', 'config'), { recursive: true })
@@ -111,12 +123,21 @@ test('installLocalSkill writes bridge-entry pointer and copies skill to existing
   assert.equal(res.installed.length, 2)
   assert.ok((await readFile(join(home, '.orca-zotero', 'bridge-entry.txt'), 'utf8')).includes('local.mjs'))
   assert.ok((await readFile(join(home, '.gemini', 'config', 'skills', 'zotero-local', 'SKILL.md'), 'utf8')).includes('zotero-local'))
+  assert.equal((await checkLocalSkillInstalled(home)).installed, true)
+
+  const undone = await uninstallLocalSkill({ home })
+  assert.equal(undone.removed.length, 3)
+  const after = await checkLocalSkillInstalled(home)
+  assert.equal(after.installed, false)
+  assert.equal(after.hasEntry, false)
+  await assert.rejects(readFile(join(home, '.orca-zotero', 'bridge-entry.txt'), 'utf8'))
 })
 
-test('bridge controller saves config, starts/stops sessions, syncs skill, and resolves env SSH alias', async (t) => {
+test('bridge controller saves config, starts/stops sessions, syncs/removes remote skill, and resolves env SSH alias', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'zotero-bridge-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const synced = []
+  const removed = []
   const hosts = [{ id: 'ssh-1', name: 'lab-gpu', connected: true, environmentId: 'env-1', environmentName: 'lab-gpu', platform: 'linux' }]
   const ctrl = createBridgeController({
     dir: join(dir, 'bridge'),
@@ -125,6 +146,10 @@ test('bridge controller saves config, starts/stops sessions, syncs skill, and re
     deploySkill: async (alias) => {
       synced.push(alias)
       return { installed: ['/home/u/.agents/skills/zotero-local'] }
+    },
+    removeRemoteSkill: async (alias) => {
+      removed.push(alias)
+      return { removed: ['/home/u/.agents/skills/zotero-local'] }
     },
     allowed: async () => {},
     spawnWorker: (sessionId, alias, bdir) => {
@@ -152,6 +177,9 @@ test('bridge controller saves config, starts/stops sessions, syncs skill, and re
   assert.deepEqual(synced, ['lab-gpu'])
   assert.equal(await ctrl.resolveSshAliasForEnvironment('env-1'), 'lab-gpu')
 
-  const stopped = await ctrl.handle({ op: 'bridgeStop' })
-  assert.equal(stopped.status, 'offline')
+  // Removing remote skill stops an active bridge to that host and deletes remote skill dirs.
+  const cleaned = await ctrl.handle({ op: 'bridgeRemoveRemoteSkill', confirm: true, sshAlias: 'lab-gpu' })
+  assert.equal(cleaned.status, 'offline')
+  assert.deepEqual(removed, ['lab-gpu'])
+  assert.deepEqual(cleaned.config.installedPaths, [])
 })

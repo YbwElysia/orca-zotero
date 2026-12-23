@@ -12,6 +12,8 @@ import {
   installLocalSkill,
   mergeOrcaSshHosts,
   registerLocalBridgeEntry,
+  removeSkillOverSsh,
+  uninstallLocalSkill,
   validSshAlias,
 } from './ssh.mjs'
 import { requireAllowed } from '../permissions.mjs'
@@ -55,7 +57,9 @@ export function createBridgeController({
   home = homedir(),
   listHosts,
   deploySkill = deploySkillOverSsh,
+  removeRemoteSkill = removeSkillOverSsh,
   installLocal = installLocalSkill,
+  uninstallLocal = uninstallLocalSkill,
   checkLocal = checkLocalSkillInstalled,
   allowed = requireAllowed,
   spawnWorker,
@@ -269,6 +273,11 @@ export function createBridgeController({
       const result = await installLocal({ home })
       return { ...(await fullStatus(signal, { includeHosts: false })), installedPaths: result.installed }
     }
+    if (q.op === 'bridgeUninstallLocalSkill') {
+      if (q.confirm !== true) throw Error('请确认卸载本机 Zotero 技能')
+      const result = await uninstallLocal({ home })
+      return { ...(await fullStatus(signal, { includeHosts: false })), removedPaths: result.removed }
+    }
     if (changing) throw Error('正在处理远程 SSH 连接，请稍候…')
     changing = true
     try {
@@ -291,6 +300,19 @@ export function createBridgeController({
         })
         return { ...(await fullStatus(signal)), installedPaths: deployed.installed }
       }
+      if (q.op === 'bridgeRemoveRemoteSkill') {
+        if (q.confirm !== true) throw Error('请确认卸载远程技能')
+        await allowed(['remoteBridge'], lang)
+        const saved = await loadConfig()
+        const targetAlias = validSshAlias(q.sshAlias || saved.sshAlias || q.hostName || saved.hostName)
+        const live = await readLiveState()
+        if (['online', 'connecting'].includes(live.status) && live.activeAlias === targetAlias) {
+          await stopBridge()
+        }
+        const removed = await removeRemoteSkill(targetAlias, { signal })
+        await saveConfig({ installedPaths: [] })
+        return { ...(await fullStatus(signal)), removedPaths: removed.removed }
+      }
       if (q.op === 'bridgeStart') {
         if (q.confirm !== true) throw Error('请确认连接远程 SSH 主机')
         return await startBridge(q, signal, lang)
@@ -306,7 +328,12 @@ export function createBridgeController({
     loadConfig,
     resolveSshAliasForEnvironment,
     maybeAutoConnect,
-    ensureLocalEntry: () => registerLocalBridgeEntry(undefined, home).catch(() => {}),
+    ensureLocalEntry: async () => {
+      try {
+        const local = await checkLocal(home)
+        if (local.installed) await registerLocalBridgeEntry(undefined, home)
+      } catch {}
+    },
   }
 }
 

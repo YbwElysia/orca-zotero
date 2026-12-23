@@ -15,10 +15,21 @@ async function fixture(t) {
   return { access, requireAllowed, save, file }
 }
 
-test('permissions default to existing access; only confirmed local panel changes persist', async (t) => {
+test('permissions default to existing access with remote SSH opt-in; only confirmed local panel changes persist', async (t) => {
   const { access, save, file } = await fixture(t)
   const load = () => access({ op: 'permissions', lang: 'en' }, panel)
-  assert.ok(Object.values((await load()).permissions).every((value) => value))
+  const initial = (await load()).permissions
+  assert.deepEqual(initial, {
+    writeLibrary: true,
+    uploadAttachments: true,
+    sendModelsAndChat: true,
+    importChat: true,
+    remoteBridge: false,
+    remoteWrite: false,
+  })
+  // Remote SSH operations are blocked by default until the user explicitly opts in.
+  for (const op of ['bridgeStart', 'bridgeSyncSkill', 'bridgeRemoveRemoteSkill'])
+    await assert.rejects(access({ op, lang: 'en' }, panel), /Remote SSH library access is disabled/)
   assert.equal(await access({ op: 'mark' }, panel), undefined)
   await assert.rejects(
     access({ op: 'savePermissions', confirm: true, changes: { writeLibrary: false }, panel }),
@@ -65,8 +76,11 @@ test('permissions default to existing access; only confirmed local panel changes
     await assert.rejects(access({ op }, panel), /模型和对话发送/)
   await assert.rejects(access({ op: 'importChat', source: 'chat' }, panel), /对话导入预览/)
   assert.equal(await access({ op: 'importChat', source: 'paste' }, panel), undefined)
-  for (const op of ['bridgeStart', 'bridgeSyncSkill'])
+  for (const op of ['bridgeStart', 'bridgeSyncSkill', 'bridgeRemoveRemoteSkill'])
     await assert.rejects(access({ op, lang: 'en' }, panel), /Remote SSH library access is disabled/)
+  await save({ remoteBridge: true, remoteWrite: true })
+  assert.equal(await access({ op: 'bridgeStart', lang: 'en' }, panel), undefined)
+  await save({ remoteBridge: false, remoteWrite: false })
   assert.equal(await access({ op: 'bridgeStop', lang: 'en' }, panel), undefined)
   for (const op of ['list', 'detail', 'readingPreferences'])
     assert.equal(await access({ op }, panel), undefined)
@@ -92,8 +106,8 @@ test('legacy permission files load cleanly without remote bridge keys; corrupt f
     uploadAttachments: false,
     sendModelsAndChat: true,
     importChat: true,
-    remoteBridge: true,
-    remoteWrite: true,
+    remoteBridge: false,
+    remoteWrite: false,
   })
   await assert.rejects(requireAllowed(['uploadAttachments'], 'en'), /Attachment uploads are disabled/)
   await writeFile(file, '{')

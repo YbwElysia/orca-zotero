@@ -125,8 +125,8 @@
               uploadAttachments: true,
               sendModelsAndChat: true,
               importChat: true,
-              remoteBridge: true,
-              remoteWrite: true,
+              remoteBridge: false,
+              remoteWrite: false,
             },
           },
           bridgeStatus: {
@@ -345,7 +345,10 @@
               }
               if (q.op === 'savePermissions') {
                 permWrite = q
-                return { permissions: { ...sample.permissions.permissions, ...q.changes } }
+                sample.permissions = {
+                  permissions: { ...sample.permissions.permissions, ...q.changes },
+                }
+                return sample.permissions
               }
               if (q.op === 'headlessSave') {
                 sample.headlessStatus.autoStart = Boolean(q.settings?.autoStart)
@@ -397,10 +400,27 @@
                 }
                 return sample.bridgeStatus
               }
+              if (q.op === 'bridgeRemoveRemoteSkill') {
+                sample.bridgeStatus = {
+                  ...sample.bridgeStatus,
+                  status: 'offline',
+                  activeAlias: '',
+                  activeHost: '',
+                  config: { ...sample.bridgeStatus.config, installedPaths: [] },
+                }
+                return sample.bridgeStatus
+              }
               if (q.op === 'bridgeInstallLocalSkill') {
                 sample.bridgeStatus = {
                   ...sample.bridgeStatus,
-                  localSkill: { installed: true, path: '~/.agents/skills/zotero-local' },
+                  localSkill: { installed: true, hasEntry: true, path: '~/.agents/skills/zotero-local' },
+                }
+                return sample.bridgeStatus
+              }
+              if (q.op === 'bridgeUninstallLocalSkill') {
+                sample.bridgeStatus = {
+                  ...sample.bridgeStatus,
+                  localSkill: { installed: false, hasEntry: false, path: '~/.agents/skills/zotero-local' },
                 }
                 return sample.bridgeStatus
               }
@@ -530,10 +550,26 @@
         await until(() => sample.columns.cacheMiB === 256, 'cache memory limit not persisted')
         assert($('#settingsCenter .sc-stats').textContent.includes('MiB'), 'cache usage line missing')
         $('#settingsCenter').close()
-        // Remote SSH bridge settings pane: discovers Orca-matched SSH hosts, connects, saves auto-connect & local skill.
+        // Remote SSH bridge settings pane: defaults opt-in (off), discloses target dirs, supports connect & uninstall.
         choose('[data-menu=settings]', '远程 SSH')
         await until(() => $('#remoteSshSelect')?.options.length >= 2, 'remote SSH pane did not load Orca hosts')
         assert($('#remoteSshAlias').value === 'lab-ssh', 'remote SSH alias not auto-filled from Orca host')
+        assert(
+          $('#remoteBridgeOptIn').checked === false &&
+            $('#settingsCenter').textContent.includes('~/.agents/skills/zotero-local') &&
+            $('#settingsCenter').textContent.includes('~/.orca-zotero/bridge-entry.txt'),
+          'remote SSH must default opt-in and disclose local skill target paths',
+        )
+        $('#remoteBridgeOptIn').checked = true
+        $('#remoteBridgeOptIn').dispatchEvent(new Event('change'))
+        await until(
+          () =>
+            sample.permissions.permissions.remoteBridge === true &&
+            [...$('#settingsCenter').querySelectorAll('button')].some(
+              (b) => b.textContent.includes('连接并同步技能') && !b.disabled,
+            ),
+          'remote opt-in toggle did not enable connect button',
+        )
         ;[...$('#settingsCenter').querySelectorAll('button')]
           .find((b) => b.textContent.includes('连接并同步技能'))
           .click()
@@ -543,15 +579,28 @@
         await until(
           () =>
             sample.bridgeStatus.config.autoConnect === true &&
-            [...$('#settingsCenter').querySelectorAll('button')].some(
-              (b) => b.textContent.includes('安装本机技能') && !b.disabled,
-            ),
+            $('#installLocalSkillBtn') &&
+            !$('#installLocalSkillBtn').disabled,
           'remote autoConnect not saved',
         )
-        ;[...$('#settingsCenter').querySelectorAll('button')]
-          .find((b) => b.textContent.includes('安装本机技能'))
-          .click()
-        await until(() => sample.bridgeStatus.localSkill.installed === true, 'local skill install failed')
+        $('#installLocalSkillBtn').click()
+        await until(
+          () => sample.bridgeStatus.localSkill.installed === true && !$('#removeLocalSkillBtn').disabled,
+          'local skill install failed',
+        )
+        $('#removeLocalSkillBtn').click()
+        await until(
+          () =>
+            sample.bridgeStatus.localSkill.installed === false &&
+            $('#removeLocalSkillBtn').disabled &&
+            !$('#removeRemoteSkillBtn').disabled,
+          'local skill uninstall failed',
+        )
+        $('#removeRemoteSkillBtn').click()
+        await until(
+          () => sample.bridgeStatus.status === 'offline' && sample.bridgeStatus.config.installedPaths.length === 0,
+          'remote skill uninstall failed',
+        )
         $('#settingsCenter').close()
         // Headless management settings dialog
         choose('[data-menu=settings]', 'Zotero 后台托管')
