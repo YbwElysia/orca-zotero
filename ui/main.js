@@ -1299,8 +1299,8 @@ $('#modify').onclick = () => {
   )
 }
 async function stageFile(file, onProgress) {
-  if (!file || !/\.pdf$/i.test(file.name) || !file.size || file.size > 100 * 1024 ** 2)
-    throw Error(tr('请选择不超过 100 MiB 的 PDF。', 'Choose a PDF no larger than 100 MiB.'))
+  if (!file || !/\.pdf$/i.test(file.name) || !file.size)
+    throw Error(tr('请选择有效的 PDF 文件。', 'Choose a valid PDF file.'))
   const bytes = new Uint8Array(await file.arrayBuffer())
   let id,
     offset = 0
@@ -1335,8 +1335,8 @@ function attachPDF(item) {
   picker.onchange = () => {
     const file = picker.files?.[0]
     if (!file) return
-    if (!/\.pdf$/i.test(file.name) || !file.size || file.size > 100 * 1024 ** 2)
-      return report(tr('请选择不超过 100 MiB 的 PDF。', 'Choose a PDF no larger than 100 MiB.'))
+    if (!/\.pdf$/i.test(file.name) || !file.size)
+      return report(tr('请选择有效的 PDF 文件。', 'Choose a valid PDF file.'))
     write(
       tr('添加 PDF 附件', 'Add PDF Attachment'),
       'attachPDF',

@@ -18,8 +18,7 @@ export async function stagedPDF(pdf, dir = join(homedir(), '.orca-zotero', 'stag
       typeof pdf.hash === 'string' &&
       /^[a-f0-9]{64}$/.test(pdf.hash) &&
       Number.isSafeInteger(pdf.size) &&
-      pdf.size > 0 &&
-      pdf.size <= 100 * 1024 ** 2,
+      pdf.size > 0,
     '附件格式错误',
   )
   const file = join(dir, pdf.hash + '.pdf')
@@ -71,7 +70,8 @@ export async function uploadPDF(parent, bytes, { write, request }, q, signal) {
       typeof token.uploadKey === 'string' && /^[A-Za-z0-9]{32}$/.test(token.uploadKey),
       '无效的本地上传凭据',
     )
-    const uploadSignal = signal || AbortSignal.timeout(100000)
+    const timeoutMs = Math.max(120000, Math.ceil(bytes.length / (512 * 1024)) * 1000)
+    const uploadSignal = signal || AbortSignal.timeout(timeoutMs)
     await request('local/uploads/' + token.uploadKey, {
       method: 'POST',
       body: bytes,

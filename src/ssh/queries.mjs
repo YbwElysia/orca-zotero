@@ -60,7 +60,7 @@ async function loadPdfJs() {
 
 async function readPdfBytes(call, lib, file, caller) {
   const { id, size } = await call({ op: 'pdf', lib, key: file }, caller)
-  requireInput(Number.isSafeInteger(size) && size > 0 && size <= 100 * 1024 * 1024, 'PDF too large')
+  requireInput(Number.isSafeInteger(size) && size > 0, 'Invalid PDF size')
   const buffers = []
   for (let offset = 0; offset < size; ) {
     const chunk = Buffer.from((await call({ op: 'chunk', lib, id, offset }, caller)).data, 'base64')
@@ -604,8 +604,9 @@ export function queries(
             op: 'stagePDF',
             lib,
             ...(q.id !== undefined ? { id: field(q.id, 128) } : {}),
-            ...(q.size !== undefined ? { size: number(q.size, 100 * 1024 * 1024) } : {}),
-            offset: number(q.offset ?? 0, 100 * 1024 * 1024),
+            ...(q.size !== undefined ? { size: number(q.size, Number.MAX_SAFE_INTEGER) } : {}),
+            offset: number(q.offset ?? 0, Number.MAX_SAFE_INTEGER),
+            ...(typeof q.final === 'boolean' ? { final: q.final } : {}),
             ...(q.cancel === true ? { cancel: true } : { data: field(q.data || '', 360000) }),
           },
           caller,

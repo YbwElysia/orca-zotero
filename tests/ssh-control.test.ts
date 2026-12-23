@@ -138,6 +138,7 @@ test('bridge controller saves config, starts/stops sessions, syncs/removes remot
   t.after(() => rm(dir, { recursive: true, force: true }))
   const synced = []
   const removed = []
+  let spawns = 0
   const hosts = [{ id: 'ssh-1', name: 'lab-gpu', connected: true, environmentId: 'env-1', environmentName: 'lab-gpu', platform: 'linux' }]
   const ctrl = createBridgeController({
     dir: join(dir, 'bridge'),
@@ -153,6 +154,7 @@ test('bridge controller saves config, starts/stops sessions, syncs/removes remot
     },
     allowed: async () => {},
     spawnWorker: (sessionId, alias, bdir) => {
+      spawns++
       queueMicrotask(() =>
         publishStatus(bdir, { id: sessionId, status: 'online', sshAlias: alias, hostName: 'lab-gpu', error: '' }),
       )
@@ -174,8 +176,15 @@ test('bridge controller saves config, starts/stops sessions, syncs/removes remot
   })
   assert.equal(started.status, 'online')
   assert.equal(started.activeAlias, 'lab-gpu')
+  assert.equal(spawns, 1)
   assert.deepEqual(synced, ['lab-gpu'])
   assert.equal(await ctrl.resolveSshAliasForEnvironment('env-1'), 'lab-gpu')
+
+  // Syncing remote skill while online restarts the detached worker so updated skill + bridge code take effect immediately.
+  const resynced = await ctrl.handle({ op: 'bridgeSyncSkill', confirm: true, sshAlias: 'lab-gpu' })
+  assert.equal(resynced.status, 'online')
+  assert.equal(spawns, 2)
+  assert.deepEqual(synced, ['lab-gpu', 'lab-gpu'])
 
   // Removing remote skill stops an active bridge to that host and deletes remote skill dirs.
   const cleaned = await ctrl.handle({ op: 'bridgeRemoveRemoteSkill', confirm: true, sshAlias: 'lab-gpu' })

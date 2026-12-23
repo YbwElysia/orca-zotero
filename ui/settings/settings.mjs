@@ -96,6 +96,28 @@ export function createSettings({
     return button
   }
 
+  function skillPaths(parent, lead, items) {
+    const box = el(parent, 'div', 'sc-paths-box')
+    el(box, 'div', 'sc-paths-lead', lead)
+    const list = el(box, 'div', 'sc-paths')
+    for (const item of items) el(list, 'code', 'sc-path', item)
+    return box
+  }
+
+  function stackBlock(parent, { title, badge, description, pathsLead, paths, actions }) {
+    const block = el(parent, 'div', 'sc-row is-stack')
+    const head = el(block, 'div', 'sc-stack-head')
+    el(head, 'strong', '', title)
+    if (badge) el(head, 'span', `sc-meta-badge${badge.tone ? ' is-' + badge.tone : ''}`, badge.text)
+    if (description) el(block, 'small', 'sc-stack-desc', description)
+    if (paths?.length) skillPaths(block, pathsLead, paths)
+    if (actions) {
+      actions.classList.add('sc-actions')
+      block.append(actions)
+    }
+    return block
+  }
+
   function launcher(handler) {
     return () => {
       dialog?.close()
@@ -235,38 +257,7 @@ export function createSettings({
         }
       }
 
-      const optInBox = el(null, 'input', 'sc-check')
-      optInBox.id = 'remoteBridgeOptIn'
-      optInBox.type = 'checkbox'
-      optInBox.checked = bridgeEnabled
-      optInBox.setAttribute('aria-label', t('启用远程 SSH 桥接', 'Enable Remote SSH bridge'))
-      optInBox.onchange = () => togglePerm('remoteBridge', optInBox.checked)
-      row(
-        content,
-        t('启用远程 SSH 桥接', 'Enable Remote SSH bridge'),
-        t(
-          '默认关闭。开启后才允许运行 SSH 桥接、同步/卸载远程技能以及向远程对话上传框选截图。',
-          'Off by default. Turn on to allow SSH bridge connections, remote skill sync/removal, and remote area screenshot uploads.',
-        ),
-        optInBox,
-      )
-
-      const writeBox = el(null, 'input', 'sc-check')
-      writeBox.id = 'remoteWriteOptIn'
-      writeBox.type = 'checkbox'
-      writeBox.checked = perms.remoteWrite === true
-      writeBox.disabled = !bridgeEnabled
-      writeBox.setAttribute('aria-label', t('允许远程 SSH 写入文库', 'Allow remote SSH library writes'))
-      writeBox.onchange = () => togglePerm('remoteWrite', writeBox.checked)
-      row(
-        content,
-        t('允许远程 SSH 写入文库', 'Allow remote SSH library writes'),
-        t(
-          '默认关闭（仅只读）。开启后，远程 Agent 才可创建分类文件夹、添加/修改条目、上传 PDF 与管理标注。',
-          'Off by default (read-only). Turn on to let remote agents create collections, add/edit items, attach PDFs, and manage annotations.',
-        ),
-        writeBox,
-      )
+      const bridgeCard = el(content, 'div', 'sc-card')
 
       const badge = el(null, 'span', `sc-pill is-${state}`)
       badge.textContent =
@@ -281,13 +272,13 @@ export function createSettings({
       const topControls = el(null, 'div', 'sc-inline')
       topControls.append(badge, refreshBtn)
       row(
-        content,
+        bridgeCard,
         t('桥接状态', 'Bridge status'),
         data.error ||
           (!bridgeEnabled
             ? t(
-                '远程 SSH 当前未启用，请先开启上方「启用远程 SSH 桥接」开关。',
-                'Remote SSH is disabled. Turn on “Enable Remote SSH bridge” above first.',
+                '远程 SSH 当前未启用，请先开启下方「启用远程 SSH 桥接」开关。',
+                'Remote SSH is disabled. Turn on “Enable Remote SSH bridge” below first.',
               )
             : state === 'online'
               ? writeEnabled
@@ -305,6 +296,41 @@ export function createSettings({
                 )),
         topControls,
       )
+
+      const optInBox = el(null, 'input', 'sc-check')
+      optInBox.id = 'remoteBridgeOptIn'
+      optInBox.type = 'checkbox'
+      optInBox.checked = bridgeEnabled
+      optInBox.setAttribute('aria-label', t('启用远程 SSH 桥接', 'Enable Remote SSH bridge'))
+      optInBox.onchange = () => togglePerm('remoteBridge', optInBox.checked)
+      row(
+        bridgeCard,
+        t('启用远程 SSH 桥接', 'Enable Remote SSH bridge'),
+        t(
+          '默认关闭。开启后才允许运行 SSH 桥接、同步/移除远程技能以及上传远程截图。',
+          'Off by default. Turn on to allow SSH bridge connections, remote skill sync/removal, and remote area screenshots.',
+        ),
+        optInBox,
+      )
+
+      const writeBox = el(null, 'input', 'sc-check')
+      writeBox.id = 'remoteWriteOptIn'
+      writeBox.type = 'checkbox'
+      writeBox.checked = perms.remoteWrite === true
+      writeBox.disabled = !bridgeEnabled
+      writeBox.setAttribute('aria-label', t('允许远程 SSH 写入文库', 'Allow remote SSH library writes'))
+      writeBox.onchange = () => togglePerm('remoteWrite', writeBox.checked)
+      row(
+        bridgeCard,
+        t('允许远程 SSH 写入文库', 'Allow remote SSH library writes'),
+        t(
+          '默认关闭（仅只读）。开启后，远程 Agent 才可创建分类、添加/修改条目、上传 PDF 与管理标注。',
+          'Off by default (read-only). Turn on to let remote agents create collections, add/edit items, attach PDFs, and manage annotations.',
+        ),
+        writeBox,
+      )
+
+      const hostCard = el(content, 'div', 'sc-card')
 
       const select = el(null, 'select', 'sc-input sc-wide')
       select.id = 'remoteSshSelect'
@@ -365,7 +391,7 @@ export function createSettings({
       syncRouteBtn()
 
       row(
-        content,
+        hostCard,
         t('Orca 匹配的 SSH 主机', 'Orca-matched SSH host'),
         t(
           '自动同步当前在 Orca 中配置的 SSH 目标，优先显示已配对且在线的主机。',
@@ -375,10 +401,10 @@ export function createSettings({
       )
 
       row(
-        content,
+        hostCard,
         t('SSH 主机别名', 'SSH host alias'),
         t(
-          '默认与所选 Orca SSH 名称一致；若与本机 ~/.ssh/config 的 Host 别名不同可手动修改。',
+          '默认与所选 Orca SSH 名称一致；若与 ~/.ssh/config 的 Host 别名不同可手动修改。',
           'Defaults to the selected Orca SSH name; edit if your ~/.ssh/config Host alias differs.',
         ),
         aliasInput,
@@ -417,7 +443,28 @@ export function createSettings({
         }
       }
 
-      const actions = el(null, 'div', 'sc-inline sc-wrap')
+      const autoBox = el(null, 'input', 'sc-check')
+      autoBox.id = 'remoteAutoConnect'
+      autoBox.type = 'checkbox'
+      autoBox.checked = cfg.autoConnect === true
+      autoBox.disabled = !bridgeEnabled
+      autoBox.setAttribute('aria-label', t('启动时自动连接所选 SSH 主机', 'Auto-connect selected SSH host'))
+      autoBox.onchange = () =>
+        runBridge('bridgeSave', {
+          config: { ...currentTarget(), autoConnect: autoBox.checked },
+          confirm: true,
+        })
+      row(
+        hostCard,
+        t('打开插件时自动连接', 'Auto-connect on open'),
+        t(
+          '若已启用远程 SSH 且所选主机在 Orca 中在线，打开 Zotero 插件时自动恢复连接。',
+          'Automatically reconnect on plugin open when Remote SSH is enabled and the host is connected in Orca.',
+        ),
+        autoBox,
+      )
+
+      const actions = el(null, 'div', '')
       if (state === 'online' || state === 'connecting') {
         const stopBtn = actionButton(t('断开连接', 'Disconnect'), () =>
           runBridge('bridgeStop', {}, t('正在断开远程 SSH…', 'Disconnecting remote SSH…')),
@@ -451,44 +498,36 @@ export function createSettings({
         ),
       )
       removeRemoteBtn.id = 'removeRemoteSkillBtn'
+      removeRemoteBtn.classList.add('is-danger', 'sc-push-right')
       removeRemoteBtn.disabled = !bridgeEnabled
-      actions.append(syncBtn, removeRemoteBtn, routeChatBtn)
-      row(
-        content,
-        t('连接与远程技能', 'Connection & remote skill'),
-        cfg.installedPaths?.length
-          ? t(
-              `已同步到远程 ${cfg.installedPaths.length} 个目录（~/.agents/skills/zotero-local 及已存在的 ~/.claude、~/.codex、~/.gemini/config、~/.gemini/antigravity 下的 skills/zotero-local）。点「移除远程技能」可全部清理。`,
-              `Synced to ${cfg.installedPaths.length} remote directory(ies) (~/.agents/skills/zotero-local and existing ~/.claude, ~/.codex, ~/.gemini/config, ~/.gemini/antigravity skills/zotero-local). Click Remove remote skill to undo all writes.`,
-            )
-          : t(
-              '连接/同步会写入远程主机的 ~/.agents/skills/zotero-local，以及已存在的 ~/.claude/skills/zotero-local、~/.codex/skills/zotero-local、~/.gemini/config/skills/zotero-local、~/.gemini/antigravity/skills/zotero-local。可随时点「移除远程技能」全部删除。',
-              'Connecting/syncing writes SKILL.md and zotero.py to ~/.agents/skills/zotero-local and any existing ~/.claude, ~/.codex, ~/.gemini/config, and ~/.gemini/antigravity skills/zotero-local folders on the remote host. Click Remove remote skill to undo.',
-            ),
-        actions,
-      )
+      actions.append(syncBtn, routeChatBtn, removeRemoteBtn)
 
-      const autoBox = el(null, 'input', 'sc-check')
-      autoBox.id = 'remoteAutoConnect'
-      autoBox.type = 'checkbox'
-      autoBox.checked = cfg.autoConnect === true
-      autoBox.disabled = !bridgeEnabled
-      autoBox.setAttribute('aria-label', t('启动时自动连接所选 SSH 主机', 'Auto-connect selected SSH host'))
-      autoBox.onchange = () =>
-        runBridge('bridgeSave', {
-          config: { ...currentTarget(), autoConnect: autoBox.checked },
-          confirm: true,
-        })
-      row(
-        content,
-        t('打开插件时自动连接', 'Auto-connect on open'),
-        t(
-          '若已启用远程 SSH 且所选主机在 Orca 中在线，打开 Zotero 插件时自动恢复 SSH 桥接。',
-          'Automatically reconnect the SSH bridge on plugin open when Remote SSH is enabled and the host is connected in Orca.',
+      const skillDirs = [
+        '~/.agents/skills/zotero-local',
+        '~/.claude/skills/zotero-local',
+        '~/.codex/skills/zotero-local',
+        '~/.gemini/config/skills/zotero-local',
+        '~/.gemini/antigravity/skills/zotero-local',
+      ]
+
+      stackBlock(hostCard, {
+        title: t('连接与远程技能', 'Connection & remote skill'),
+        badge: cfg.installedPaths?.length
+          ? { text: t(`已同步 ${cfg.installedPaths.length} 个目录`, `Synced ${cfg.installedPaths.length} dir(s)`), tone: 'ok' }
+          : { text: t('未同步', 'Not synced') },
+        description: t(
+          '将 SKILL.md 与 zotero.py 同步到远程主机，可随时点「移除远程技能」完全清理。',
+          'Syncs SKILL.md and zotero.py to the remote host. Click Remove remote skill at any time to undo all writes.',
         ),
-        autoBox,
-      )
+        pathsLead: t(
+          '写入路径（除 ~/.agents 外，其余仅在对应目录已存在时写入）：',
+          'Target directories (others written only if their parent folder exists):',
+        ),
+        paths: skillDirs,
+        actions,
+      })
 
+      const localCard = el(content, 'div', 'sc-card')
       const localInstalled = data.localSkill?.installed === true
       const localRemovable = localInstalled || data.localSkill?.hasEntry === true
       const localBtn = actionButton(
@@ -509,18 +548,27 @@ export function createSettings({
         ),
       )
       removeLocalBtn.id = 'removeLocalSkillBtn'
+      removeLocalBtn.classList.add('is-danger', 'sc-push-right')
       removeLocalBtn.disabled = !localRemovable
-      const localControls = el(null, 'div', 'sc-inline sc-wrap')
+      const localControls = el(null, 'div', '')
       localControls.append(localBtn, removeLocalBtn)
-      row(
-        content,
-        t('本机 Agent 技能', 'Local agent skill'),
-        t(
-          '安装将写入 ~/.agents/skills/zotero-local、本机已存在的 ~/.claude/skills/zotero-local、~/.codex/skills/zotero-local、~/.gemini/config/skills/zotero-local、~/.gemini/antigravity/skills/zotero-local，以及 ~/.orca-zotero/bridge-entry.txt；点「移除本机技能」可全部清理。',
-          'Installs SKILL.md and zotero.py to ~/.agents/skills/zotero-local, any existing ~/.claude, ~/.codex, ~/.gemini/config, and ~/.gemini/antigravity skills/zotero-local folders, plus ~/.orca-zotero/bridge-entry.txt. Click Remove local skill to completely undo these writes.',
+
+      stackBlock(localCard, {
+        title: t('本机 Agent 技能', 'Local agent skill'),
+        badge: localInstalled
+          ? { text: t('已安装', 'Installed'), tone: 'ok' }
+          : { text: t('未安装', 'Not installed') },
+        description: t(
+          '为本机对话安装 zotero-local 技能并写入桥接入口；点「移除本机技能」可全部清理。',
+          'Installs zotero-local for local agent chats and registers the bridge entry. Click Remove local skill to completely undo these writes.',
         ),
-        localControls,
-      )
+        pathsLead: t(
+          '写入路径（其余 Agent 目录仅在已存在时写入）：',
+          'Target paths (other agent folders written only if they exist):',
+        ),
+        paths: [...skillDirs, '~/.orca-zotero/bridge-entry.txt'],
+        actions: localControls,
+      })
     }
 
     async function load() {

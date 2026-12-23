@@ -31,19 +31,19 @@ export function pdfReceiver(dir = join(homedir(), '.orca-zotero', 'staged')) {
   return async (q, owner) => {
     let s = pending.get(q.id)
     if (!q.id) {
+      const hasSize = q.size !== undefined && q.size !== null
+      const streaming = !hasSize && typeof q.final === 'boolean'
       check(
-        pending.size < 3 &&
+        pending.size < 8 &&
           q.offset === 0 &&
-          Number.isSafeInteger(q.size) &&
-          q.size > 0 &&
-          q.size <= 100 * 1024 ** 2,
-        '请一次选择一个不超过 100 MiB 的 PDF',
+          (streaming || (Number.isSafeInteger(q.size) && q.size > 0)),
+        '请选择有效的 PDF',
       )
       const id = randomUUID()
       s = {
         id,
         path: join(dir, id + '.part'),
-        size: q.size,
+        size: hasSize ? q.size : null,
         offset: 0,
         hash: createHash('sha256'),
         owner,
@@ -60,7 +60,11 @@ export function pdfReceiver(dir = join(homedir(), '.orca-zotero', 'staged')) {
       }
       check(typeof q.data === 'string' && q.data.length <= 360000)
       const bytes = Buffer.from(q.data, 'base64')
-      check(bytes.length && s.offset + bytes.length <= s.size && bytes.toString('base64') === q.data)
+      check(
+        bytes.length &&
+          (s.size === null || s.offset + bytes.length <= s.size) &&
+          bytes.toString('base64') === q.data,
+      )
       if (!s.offset) {
         check(bytes.subarray(0, 1024).includes('%PDF-'), '请选择有效的 PDF')
         await prepare()
@@ -68,11 +72,12 @@ export function pdfReceiver(dir = join(homedir(), '.orca-zotero', 'staged')) {
       } else await appendFile(s.path, bytes)
       s.offset += bytes.length
       s.hash.update(bytes)
-      if (s.offset === s.size) {
+      const done = s.size !== null ? s.offset === s.size : q.final === true
+      if (done) {
         const hash = s.hash.digest('hex')
         await rename(s.path, join(dir, hash + '.pdf'))
         pending.delete(s.id)
-        return { size: s.size, hash }
+        return { size: s.offset, hash }
       }
       s.timer = setTimeout(() => discard(s).catch(() => {}), 120000)
       s.timer.unref()

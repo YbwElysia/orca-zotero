@@ -106,9 +106,9 @@ def _decode_response(raw):
     return response["data"]
 
 
-def _remote_rpc(message):
+def _remote_rpc(message, timeout=120):
     with socket.socket(socket.AF_UNIX) as client:
-        client.settimeout(110)
+        client.settimeout(timeout)
         client.connect(ADDRESS)
         client.sendall(message + b"\n")
         with client.makefile("rb") as stream:
@@ -153,10 +153,10 @@ class BridgeSession:
             )
         return self.call
 
-    def call(self, args):
+    def call(self, args, timeout=120):
         message = _encode_request(args)
         if self._remote:
-            return _remote_rpc(message)
+            return _remote_rpc(message, timeout=timeout)
         if self._proc is None or self._proc.stdin is None or self._proc.stdout is None:
             raise OSError("Local Zotero bridge session is closed")
         self._proc.stdin.write(message + b"\n")
@@ -182,8 +182,8 @@ def upload_pdf(lib, item_key, pdf_path):
     if not path.is_file():
         raise ValueError(f"PDF file not found: {path}")
     size = path.stat().st_size
-    if size <= 0 or size > 100 * 1024 * 1024:
-        raise ValueError("PDF must be between 1 byte and 100 MiB")
+    if size <= 0:
+        raise ValueError("PDF file is empty")
     with path.open("rb") as fh:
         head = fh.read(1024)
         if b"%PDF-" not in head:
@@ -216,7 +216,11 @@ def upload_pdf(lib, item_key, pdf_path):
                     offset += len(chunk)
                 if not staged or "hash" not in staged:
                     raise ValueError("PDF staging did not complete")
-                return send({"op": "attachPdf", "lib": lib, "key": item_key, "pdf": staged})
+                attach_timeout = max(120, int(size // (512 * 1024)) + 60)
+                return send(
+                    {"op": "attachPdf", "lib": lib, "key": item_key, "pdf": staged},
+                    timeout=attach_timeout,
+                )
             except Exception:
                 if stage_id and not staged:
                     try:

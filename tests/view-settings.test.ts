@@ -94,7 +94,8 @@ test('PDF staging enforces owner, size, magic, order, single use and cleanup', a
       bytes = Buffer.from('%PDF-1.4 sample'),
       size = bytes.length
     const first = { size, offset: 0, data: bytes.subarray(0, 9).toString('base64') }
-    await assert.rejects(receive({ ...first, size: 101 * 1024 ** 2 }, 'a'))
+    await assert.rejects(receive({ ...first, size: 0 }, 'a'))
+    await assert.rejects(receive({ ...first, size: -1 }, 'a'))
     await assert.rejects(receive({ ...first, data: 'bm90cGRm' }, 'a'))
     const { id } = await receive(first, 'a'),
       second = { id, offset: 9, data: bytes.subarray(9).toString('base64') }

@@ -6,7 +6,6 @@ import { stagedPDF, uploadPDF } from './attachments.mjs'
 import { enrichedList, enrichedDetail } from './metadata.mjs'
 
 const endpoint = 'http://127.0.0.1:23119/api/'
-const maxPdf = 100 * 1024 * 1024
 // 720 KiB encodes to 960 KiB, leaving room under Orca's 1 MiB JSON reply cap.
 const pdfChunk = 720 * 1024
 function check(value, msg) {
@@ -435,7 +434,7 @@ export function client(fetcher = fetch, { authStore, isHeadless = () => false, o
         const handle = await open(target, 'r')
         try {
           const stat = await handle.stat()
-          check(stat.isFile() && stat.size <= maxPdf, '仅支持 100 MiB 以内的普通 PDF 文件')
+          check(stat.isFile() && stat.size > 0, '无效 PDF 文件')
           const header = Buffer.alloc(1024)
           await handle.read(header, 0, 1024, 0)
           check(header.includes('%PDF-'), '文件不是 PDF')

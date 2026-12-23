@@ -139,8 +139,8 @@ export function openImport({ call, report, manual, selected, lib, server, stageF
   pdfTitle.hidden = true
   let file
   function pick(next) {
-    if (next && (!/\.pdf$/i.test(next.name) || !next.size || next.size > 100 * 1024 ** 2)) {
-      status.textContent = t('请选择不超过 100 MiB 的 PDF。', 'Choose a PDF no larger than 100 MiB.')
+    if (next && (!/\.pdf$/i.test(next.name) || !next.size)) {
+      status.textContent = t('请选择有效的 PDF 文件。', 'Choose a valid PDF file.')
       return
     }
     file = next

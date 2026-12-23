@@ -557,8 +557,12 @@
         assert(
           $('#remoteBridgeOptIn').checked === false &&
             $('#settingsCenter').textContent.includes('~/.agents/skills/zotero-local') &&
-            $('#settingsCenter').textContent.includes('~/.orca-zotero/bridge-entry.txt'),
-          'remote SSH must default opt-in and disclose local skill target paths',
+            $('#settingsCenter').textContent.includes('~/.orca-zotero/bridge-entry.txt') &&
+            $('#settingsCenter .sc-pane').scrollWidth <= $('#settingsCenter .sc-pane').clientWidth + 1 &&
+            [...document.querySelectorAll('#settingsCenter .sc-row.is-stack .sc-stack-desc')].every(
+              (el) => el.getBoundingClientRect().width >= Math.min(280, $('#settingsCenter .sc-pane').clientWidth - 80),
+            ),
+          'remote SSH must default opt-in, disclose target paths, and lay out stacked skill sections cleanly',
         )
         $('#remoteBridgeOptIn').checked = true
         $('#remoteBridgeOptIn').dispatchEvent(new Event('change'))

@@ -271,4 +271,31 @@ test('stagePdf and attachPdf handle real multi-chunk 256 KiB PDF staging, SHA-25
     await query({ op: 'stagePdf', id: first.id, offset: chunkSize, cancel: true }),
     { cancelled: true },
   )
+
+  // Streaming staging with final=true (without upfront size) also works, and >100 MiB sizes are not capped.
+  let streamId = null
+  let streamed = null
+  for (let offset = 0; offset < pdf.length; offset += chunkSize) {
+    const slice = pdf.subarray(offset, offset + chunkSize)
+    const isFinal = offset + slice.length >= pdf.length
+    const res = await query({
+      op: 'stagePdf',
+      offset,
+      data: slice.toString('base64'),
+      final: isFinal,
+      ...(streamId ? { id: streamId } : {}),
+    })
+    if (!streamId && res.id) streamId = res.id
+    if (res.hash) streamed = res
+  }
+  assert.equal(streamed?.size, pdf.length)
+  assert.equal(streamed?.hash, staged.hash)
+  const hugeStart = await query({
+    op: 'stagePdf',
+    size: 250 * 1024 * 1024,
+    offset: 0,
+    data: pdf.subarray(0, 64).toString('base64'),
+  })
+  assert.ok(hugeStart.id)
+  await query({ op: 'stagePdf', id: hugeStart.id, offset: 64, cancel: true })
 })

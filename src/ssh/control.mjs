@@ -22,6 +22,7 @@ export const defaultBridgeDir = join(homedir(), '.orca-zotero', 'bridge')
 export const sessionFile = (dir = defaultBridgeDir) => join(dir, 'session.json')
 const statusFile = (dir = defaultBridgeDir) => join(dir, 'status.json')
 const configFile = (dir = defaultBridgeDir) => join(dir, 'config.json')
+const currentServiceEntry = fileURLToPath(new URL('./service.mjs', import.meta.url))
 
 async function writeAtomic(path, data) {
   const tmp = `${path}.${randomUUID()}.tmp`
@@ -92,6 +93,7 @@ export function createBridgeController({
         status: fresh ? data.status : 'offline',
         activeAlias: fresh && ['online', 'connecting'].includes(data.status) ? data.sshAlias || desired.sshAlias : '',
         activeHost: fresh && ['online', 'connecting'].includes(data.status) ? data.hostName || desired.hostName : '',
+        serviceEntry: typeof desired.serviceEntry === 'string' ? desired.serviceEntry : '',
         error: data.id === desired.id && data.error ? String(data.error) : '',
       }
     } catch {
@@ -160,7 +162,11 @@ export function createBridgeController({
     return child
   }
 
-  async function startBridge({ hostId, hostName, sshAlias, environmentId, syncSkill = true }, signal, lang) {
+  async function startBridge(
+    { hostId, hostName, sshAlias, environmentId, syncSkill = true, forceRestart = false },
+    signal,
+    lang,
+  ) {
     await allowed(['remoteBridge'], lang)
     const saved = await loadConfig()
     const targetAlias = validSshAlias(sshAlias || saved.sshAlias || hostName || saved.hostName)
@@ -168,9 +174,10 @@ export function createBridgeController({
     const targetHostId = (hostId ?? saved.hostId) || ''
     const targetEnvId = (environmentId ?? saved.environmentId) || ''
 
-    // Stop any previous bridge session cleanly before switching hosts.
+    // Stop any previous bridge session cleanly before switching hosts or upgrading a stale worker.
     const existing = await readLiveState()
-    if (existing.status === 'online' && existing.activeAlias === targetAlias) {
+    const upToDate = existing.serviceEntry === currentServiceEntry
+    if (existing.status === 'online' && existing.activeAlias === targetAlias && upToDate && !forceRestart) {
       return fullStatus(signal)
     }
     if (['online', 'connecting'].includes(existing.status)) {
@@ -198,6 +205,7 @@ export function createBridgeController({
       hostId: targetHostId,
       hostName: targetHostName,
       environmentId: targetEnvId,
+      serviceEntry: currentServiceEntry,
     })
     await publishStatus(dir, {
       id,
@@ -247,16 +255,19 @@ export function createBridgeController({
     try {
       await allowed(['remoteBridge'], 'en')
       const config = await loadConfig()
-      if (!config.autoConnect || !config.sshAlias) return
       const live = await readLiveState()
-      if (['online', 'connecting'].includes(live.status)) return
+      const stale = ['online', 'connecting'].includes(live.status) && live.serviceEntry !== currentServiceEntry
+      if (['online', 'connecting'].includes(live.status) && !stale) return
+      if (!stale && (!config.autoConnect || !config.sshAlias)) return
+      const targetAlias = stale ? live.activeAlias || config.sshAlias : config.sshAlias
+      if (!targetAlias) return
       const hosts = await getHosts(signal).catch(() => [])
       const match = hosts.find(
-        (h) => (config.hostId && h.id === config.hostId) || h.name === config.hostName || h.name === config.sshAlias,
+        (h) => (config.hostId && h.id === config.hostId) || h.name === config.hostName || h.name === targetAlias,
       )
       // Auto-connect only when the matched SSH host is currently connected in Orca.
-      if (hosts.length && match && !match.connected) return
-      await startBridge(config, signal, 'en')
+      if (!stale && hosts.length && match && !match.connected) return
+      await startBridge({ ...config, sshAlias: targetAlias, syncSkill: true, forceRestart: stale }, signal, 'en')
     } catch {}
   }
 
@@ -290,6 +301,8 @@ export function createBridgeController({
         await allowed(['remoteBridge'], lang)
         const saved = await loadConfig()
         const targetAlias = validSshAlias(q.sshAlias || saved.sshAlias || q.hostName || saved.hostName)
+        const live = await readLiveState()
+        const wasActive = ['online', 'connecting'].includes(live.status) && live.activeAlias === targetAlias
         const deployed = await deploySkill(targetAlias, { signal })
         await saveConfig({
           ...(q.hostId !== undefined ? { hostId: q.hostId } : {}),
@@ -298,6 +311,22 @@ export function createBridgeController({
           ...(q.environmentId !== undefined ? { environmentId: q.environmentId } : {}),
           installedPaths: deployed.installed,
         })
+        if (wasActive) {
+          // Restart the detached worker & remote --serve process so updated skill + bridge code take effect immediately.
+          const restarted = await startBridge(
+            {
+              hostId: q.hostId ?? saved.hostId,
+              hostName: q.hostName ?? saved.hostName,
+              sshAlias: targetAlias,
+              environmentId: q.environmentId ?? saved.environmentId,
+              syncSkill: false,
+              forceRestart: true,
+            },
+            signal,
+            lang,
+          )
+          return { ...restarted, installedPaths: deployed.installed }
+        }
         return { ...(await fullStatus(signal)), installedPaths: deployed.installed }
       }
       if (q.op === 'bridgeRemoveRemoteSkill') {
