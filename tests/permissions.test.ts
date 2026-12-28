@@ -55,7 +55,14 @@ test('permissions default to existing access with remote SSH opt-in; only confir
     'restoreMark',
     'comment',
     'createCollection',
+    'updateCollection',
+    'deleteCollection',
     'note',
+    'updateNote',
+    'trashNote',
+    'restoreNote',
+    'addRelated',
+    'removeRelated',
     'article',
     'importPaper',
     'attachPDF',
@@ -72,7 +79,7 @@ test('permissions default to existing access with remote SSH opt-in; only confir
     /Attachment uploads are disabled/,
   )
   assert.equal(await access({ op: 'importPaper', paper: { title: 'Only meta' }, lang: 'en' }, panel), undefined)
-  for (const op of ['readingSend', 'readingPaperChat', 'readingSendImage'])
+  for (const op of ['readingSend', 'readingPaperChat', 'readingSendImage', 'graphAnalyze', 'graphSendToChat'])
     await assert.rejects(access({ op }, panel), /模型和对话发送/)
   await assert.rejects(access({ op: 'importChat', source: 'chat' }, panel), /对话导入预览/)
   assert.equal(await access({ op: 'importChat', source: 'paste' }, panel), undefined)

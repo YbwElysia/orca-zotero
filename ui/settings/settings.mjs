@@ -51,6 +51,7 @@ const sections = [
   ['remote', '远程 SSH', 'Remote SSH'],
   ['colors', '标注颜色', 'Annotation Colors'],
   ['headless', 'Zotero 后台', 'Zotero Headless'],
+  ['labs', '实验功能', 'Labs'],
   ['permissions', '插件权限', 'Plugin Permissions'],
 ]
 
@@ -74,6 +75,9 @@ export function createSettings({
   openChat,
   openPalette,
   openHeadless,
+  getExperimentalGraph,
+  setExperimentalGraph,
+  openGraph,
 }) {
   let dialog = null
 
@@ -456,10 +460,10 @@ export function createSettings({
         })
       row(
         hostCard,
-        t('打开插件时自动连接', 'Auto-connect on open'),
+        t('启动 Orca 时自动连接', 'Auto-connect on startup'),
         t(
-          '若已启用远程 SSH 且所选主机在 Orca 中在线，打开 Zotero 插件时自动恢复连接。',
-          'Automatically reconnect on plugin open when Remote SSH is enabled and the host is connected in Orca.',
+          '若已启用远程 SSH 且所选主机在 Orca 中在线，启动 Orca 或打开插件时自动建立并保持连接（无需手动打开 Zotero 面板）。',
+          'Automatically connect and keep the bridge online when Orca starts and the selected SSH host is connected (no need to open the Zotero panel).',
         ),
         autoBox,
       )
@@ -616,6 +620,51 @@ export function createSettings({
     )
   }
 
+  function renderLabs(pane) {
+    el(
+      pane,
+      'p',
+      'sc-note',
+      t(
+        '实验性功能默认关闭，可随时一键开启或关闭；关闭后完全隐藏入口，不影响常规阅读与检索体验。',
+        'Experimental features are off by default and can be toggled with one click at any time.',
+      ),
+    )
+    const card = el(pane, 'div', 'sc-card')
+    const toggle = el(null, 'input', 'sc-check')
+    toggle.id = 'experimentalGraphToggle'
+    toggle.type = 'checkbox'
+    toggle.checked = Boolean(getExperimentalGraph?.())
+    toggle.setAttribute('aria-label', t('启用论文知识图谱（实验性）', 'Enable Paper Knowledge Graph (Experimental)'))
+    const openBtn = actionButton(t('打开当前分类图谱', 'Open Graph'), () => {
+      dialog?.close()
+      openGraph?.()
+    })
+    openBtn.classList.add('accent')
+    openBtn.hidden = !toggle.checked
+    toggle.onchange = () => {
+      const enabled = toggle.checked
+      setExperimentalGraph?.(enabled)
+      openBtn.hidden = !enabled
+      report?.(
+        enabled
+          ? t('已开启实验功能：论文知识图谱。', 'Enabled experimental Paper Knowledge Graph.')
+          : t('已关闭论文知识图谱。', 'Disabled Paper Knowledge Graph.'),
+      )
+    }
+    const ctrl = el(null, 'div', 'sc-inline')
+    ctrl.append(openBtn, toggle)
+    row(
+      card,
+      t('论文知识图谱（实验性）', 'Paper Knowledge Graph (Experimental)'),
+      t(
+        '开启后在顶栏显示「知识图谱」按钮：离线展示当前分类/文库的 Related、共同标签、共同作者与分类关联图谱，支持一键按文件夹 / 按标签 / 按年份分簇分类与筛选；并支持一键用直连 API 或交给 Orca 对话中的 GPT / Agent（经 zotero-local 技能）深度分析研究脉络、主题聚类与缺失论文。',
+        'Shows a “Knowledge Graph” button in the top bar: instant offline graph with one-click By Folder / By Tag / By Year clustering and legend filters, plus one-click AI lineage analysis via Direct API or your Orca GPT/agent chat via zotero-local.',
+      ),
+      ctrl,
+    )
+  }
+
   async function renderPermissions(pane) {
     const note = el(
       pane,
@@ -700,6 +749,7 @@ export function createSettings({
         if (token !== shown) return
       } else if (id === 'colors') renderColors(pane)
       else if (id === 'headless') renderHeadless(pane)
+      else if (id === 'labs') renderLabs(pane)
       else if (id === 'permissions') {
         await renderPermissions(pane)
         if (token !== shown) return

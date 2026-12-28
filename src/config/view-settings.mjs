@@ -40,6 +40,7 @@ export function layout(prefs = {}) {
     recursive: prefs?.recursive === true,
     hideUnmatched: prefs?.hideUnmatched !== false,
     onboardingDone: prefs?.onboardingDone === true,
+    experimentalGraph: prefs?.experimentalGraph === true,
     cacheDocs: Number.isFinite(prefs?.cacheDocs)
       ? Math.round(Math.min(20, Math.max(1, prefs.cacheDocs)))
       : 6,

@@ -4,6 +4,7 @@ import { openImport } from './library/import-dialog.mjs'
 import { createSettings } from './settings/settings.mjs'
 import { createOnboarding } from './settings/onboarding.mjs'
 import { createHeadlessUI } from './settings/headless.mjs'
+import { createGraphView } from './graph/graph-view.mjs'
 import { panelClient } from './shared/requests.mjs'
 import { createColumns, columns, unavailable, columnLabel } from './library/columns.mjs'
 import { t as tr } from './shared/locale.mjs'
@@ -67,7 +68,8 @@ let beforeRecent,
   railWidth = null,
   recursive = false,
   hideUnmatched = true,
-  onboardingDone = false
+  onboardingDone = false,
+  experimentalGraph = false
 const tour = createOnboarding()
 let lib = 'users/0',
   server = '',
@@ -297,6 +299,10 @@ const view = libraryView({
   }),
   onCloseTab: (fileKey) => pdf.evict(fileKey),
   home: () => {
+    if (!$('#graphView').hidden) {
+      closeGraph()
+      return
+    }
     if (!$('#reader').hidden && !compactLibrary.matches) pdf.close()
     else if (record) back()
     else if (compactLibrary.matches) toggleFolders($('#folders').hidden)
@@ -400,8 +406,61 @@ const settings = createSettings({
   openChat: (hostId) => (typeof hostId === 'string' && hostId ? chat.open(hostId) : $('#settingsButton').click()),
   openPalette: () => pdf.openPaletteEditor(),
   openHeadless: run(() => headless.openDialog()),
+  getExperimentalGraph: () => experimentalGraph,
+  setExperimentalGraph(enabled) {
+    experimentalGraph = Boolean(enabled)
+    syncGraphToggle()
+    if (!experimentalGraph) closeGraph()
+    saveColumns()
+  },
+  openGraph: () => openGraph(),
 })
+const graphView = createGraphView({
+  container: $('#graphView'),
+  call,
+  report,
+  onClose: () => closeGraph(),
+  onOpenItem: run(async (key) => {
+    closeGraph()
+    await detail(key)
+  }),
+  onOpenPdf: run(async (key) => {
+    closeGraph()
+    await readItem({ key })
+  }),
+})
+function syncGraphToggle() {
+  const btn = $('#graphButton')
+  if (!btn) return
+  btn.hidden = !experimentalGraph
+  btn.setAttribute('aria-pressed', String(!$('#graphView').hidden))
+}
+function closeGraph() {
+  $('#graphView').hidden = true
+  $('main').classList.remove('graphing')
+  syncGraphToggle()
+}
+function openGraph() {
+  if (!experimentalGraph) return
+  pdf.close()
+  $('main').classList.add('graphing')
+  $('#graphView').hidden = false
+  syncGraphToggle()
+  const scopeName = recentOn
+    ? tr('最近阅读', 'Recently Read')
+    : tree.byId.get(selected)?.name || $('#library').selectedOptions[0]?.text || tr('我的文库', 'My Library')
+  void graphView.open({
+    collection: recentOn ? '' : selected,
+    descendants: recentOn ? [] : descendantsOf(selected),
+    scopeName,
+  })
+}
+$('#graphButton').onclick = () => {
+  if (!$('#graphView').hidden) closeGraph()
+  else openGraph()
+}
 function back() {
+  if (!$('#graphView').hidden) closeGraph()
   detailId++
   record = null
   marks = []
@@ -560,14 +619,17 @@ function renderTree() {
   }
   pane.scrollTop = top
 }
-function subfolders() {
-  if (!recursive || !selected) return []
-  const i = tree.flat.findIndex((n) => n.key === selected)
+function descendantsOf(key) {
+  if (!key) return []
+  const i = tree.flat.findIndex((n) => n.key === key)
   const ids = []
   if (i >= 0)
     for (let k = i + 1; k < tree.flat.length && tree.flat[k].depth > tree.flat[i].depth; k++)
       ids.push(tree.flat[k].key)
   return ids
+}
+function subfolders() {
+  return recursive ? descendantsOf(selected) : []
 }
 async function openFolder(key) {
   back()
@@ -717,6 +779,7 @@ function saveColumns() {
       recursive,
       hideUnmatched,
       onboardingDone,
+      experimentalGraph,
       cacheDocs,
       cacheMiB,
       paper: document.documentElement.dataset.paper,
@@ -1609,6 +1672,8 @@ run(async () => {
   recursive = prefs.recursive === true
   hideUnmatched = prefs.hideUnmatched !== false
   onboardingDone = prefs.onboardingDone === true
+  experimentalGraph = prefs.experimentalGraph === true
+  syncGraphToggle()
   if (Number.isInteger(prefs.cacheDocs)) cacheDocs = prefs.cacheDocs
   if (Number.isFinite(prefs.cacheMiB)) cacheMiB = prefs.cacheMiB
   pdf.setCacheLimits({ docs: cacheDocs, mib: cacheMiB })

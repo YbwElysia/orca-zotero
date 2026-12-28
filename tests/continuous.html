@@ -343,6 +343,23 @@
                 changeState = q.op
                 return { ok: true }
               }
+              if (q.op === 'graphData') {
+                return {
+                  scope: 'users_0__all',
+                  scopeName: q.scopeName || '我的文库',
+                  hasApi: true,
+                  apiModel: 'deepseek-chat',
+                  nodes: [
+                    { id: 'PAPER001', title: '实验方法与比较', authors: 'Zhang Wei', authorList: ['Zhang Wei'], year: '2025', date: '2025', publication: 'NeurIPS', doi: '', abstract: 'Paper one', tags: ['#topic/NLP'], collections: ['COL00001'], collectionNames: ['图像'], hasPdf: true, related: ['PAPER002'], tagGroup: '#topic/NLP' },
+                    { id: 'PAPER002', title: '延伸对比研究', authors: 'Zhang Wei', authorList: ['Zhang Wei'], year: '2026', date: '2026', publication: 'ICLR', doi: '', abstract: 'Paper two', tags: ['#topic/Vision'], collections: ['COL00002'], collectionNames: ['视频'], hasPdf: false, related: ['PAPER001'], tagGroup: '#topic/Vision' },
+                  ],
+                  edges: [
+                    { source: 'PAPER001', target: 'PAPER002', kind: 'related', label: 'Related', weight: 3 },
+                    { source: 'PAPER001', target: 'PAPER002', kind: 'author', label: 'Zhang Wei', weight: 2 },
+                  ],
+                  ai: null,
+                }
+              }
               if (q.op === 'savePermissions') {
                 permWrite = q
                 sample.permissions = {
@@ -605,6 +622,43 @@
           () => sample.bridgeStatus.status === 'offline' && sample.bridgeStatus.config.installedPaths.length === 0,
           'remote skill uninstall failed',
         )
+        // Experimental Knowledge Graph one-click toggle in Settings -> Labs
+        assert($('#graphButton').hidden, 'experimental knowledge graph must default hidden')
+        $('#settingsCenter [data-section=labs]').click()
+        await until(() => $('#experimentalGraphToggle'), 'labs toggle did not render')
+        assert(!$('#experimentalGraphToggle').checked, 'experimental graph toggle must default off')
+        $('#experimentalGraphToggle').checked = true
+        $('#experimentalGraphToggle').dispatchEvent(new Event('change'))
+        await until(() => !$('#graphButton').hidden, 'enabling experimental graph must show topbar button')
+        $('#settingsCenter').close()
+        $('#graphButton').click()
+        await until(() => !$('#graphView').hidden && document.querySelectorAll('#graphView .kg-node').length === 2, 'knowledge graph view did not render nodes')
+        // Verify By Folder and By Tag clustering + interactive legend chip filtering
+        assert(
+          $('#graphView [data-group-mode="folder"]')?.classList.contains('is-active') &&
+            document.querySelectorAll('#graphView .kg-cluster').length === 2,
+          'knowledge graph should group by folder into 2 visual clusters',
+        )
+        $('#graphView [data-group="图像"]').click()
+        await until(() => document.querySelectorAll('#graphView .kg-node.is-dim').length === 1, 'folder legend filter did not isolate group')
+        $('#graphView [data-group-mode="tag"]').click()
+        await until(
+          () =>
+            $('#graphView [data-group-mode="tag"]').classList.contains('is-active') &&
+            $('#graphView [data-group="#topic/NLP"]') &&
+            $('#graphView [data-group="#topic/Vision"]'),
+          'tag grouping mode did not render tag legend chips',
+        )
+        $('#graphView .kg-btn').click()
+        await until(() => $('#graphView').hidden, 'closing knowledge graph view failed')
+        // Turn experimental toggle back off so subsequent layout assertions match defaults
+        choose('[data-menu=settings]', '设置…')
+        await until(() => $('#settingsCenter')?.open, 'settings reopen failed')
+        $('#settingsCenter [data-section=labs]').click()
+        await until(() => $('#experimentalGraphToggle'), 'labs toggle missing on reopen')
+        $('#experimentalGraphToggle').checked = false
+        $('#experimentalGraphToggle').dispatchEvent(new Event('change'))
+        await until(() => $('#graphButton').hidden, 'disabling experimental graph must hide button')
         $('#settingsCenter').close()
         // Headless management settings dialog
         choose('[data-menu=settings]', 'Zotero 后台托管')

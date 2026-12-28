@@ -47,7 +47,14 @@ const writeOps = new Set([
   'restoreMark',
   'comment',
   'createCollection',
+  'updateCollection',
+  'deleteCollection',
   'note',
+  'updateNote',
+  'trashNote',
+  'restoreNote',
+  'addRelated',
+  'removeRelated',
   'article',
   'importPaper',
   'attachPDF',
@@ -55,7 +62,7 @@ const writeOps = new Set([
   'trashItem',
   'restoreItem',
 ])
-const sendOps = new Set(['readingSend', 'readingPaperChat', 'readingSendImage'])
+const sendOps = new Set(['readingSend', 'readingPaperChat', 'readingSendImage', 'graphAnalyze', 'graphSendToChat'])
 const bridgeWriteOps = new Set(['bridgeStart', 'bridgeSyncSkill', 'bridgeRemoveRemoteSkill'])
 const valid = (value, allowLegacy = false) =>
   value &&

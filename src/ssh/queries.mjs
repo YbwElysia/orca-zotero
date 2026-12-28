@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { client } from '../zotero/client.mjs'
 import { createAuthStore } from '../zotero/headless.mjs'
+import { graphScopeKey, loadAiGraph, saveAiGraph } from '../zotero/graph.mjs'
 import { requireAllowed } from '../config/permissions.mjs'
 
 const validLib = (value) => value === 'users/0' || /^groups\/[1-9]\d*$/.test(value)
@@ -174,6 +175,28 @@ export function queries(
     }
   }
 
+  async function resolveDescendants(lib, collection) {
+    if (!collection) return []
+    const allCols = await call({ op: 'collections', lib }, caller)
+    const list = Array.isArray(allCols) ? allCols : Array.isArray(allCols?.collections) ? allCols.collections : []
+    const byParent = new Map()
+    for (const c of list) {
+      if (!byParent.has(c.parent)) byParent.set(c.parent, [])
+      byParent.get(c.parent).push(c.key)
+    }
+    const descendants = []
+    const seen = new Set([collection])
+    const stack = [...(byParent.get(collection) || [])]
+    while (stack.length && descendants.length < 200) {
+      const next = stack.pop()
+      if (seen.has(next)) continue
+      seen.add(next)
+      descendants.push(next)
+      for (const kid of byParent.get(next) || []) stack.push(kid)
+    }
+    return descendants
+  }
+
   async function findAnnotation(lib, fileKey, markKey, includeTrashed = false) {
     let start = 0
     for (let i = 0; i < 40; i++) {
@@ -226,7 +249,10 @@ export function queries(
         return call({
           op: 'list',
           lib,
+          enriched: true,
           recent: true,
+          sort: 'lastRead',
+          columns: ['lastRead', 'pdf'],
           start: number(q.start ?? 0),
         }, caller)
       }
@@ -236,21 +262,28 @@ export function queries(
         const direction = q.direction === undefined ? 'desc' : field(q.direction, 8)
         requireInput(['dateModified', 'dateAdded', 'title', 'creator', 'date', 'year'].includes(sort))
         requireInput(['asc', 'desc'].includes(direction))
+        const collection = q.collection === undefined ? '' : key(q.collection)
+        const descendants = collection && q.descendants === true ? await resolveDescendants(lib, collection) : []
+        const useEnriched = descendants.length > 0 || sort === 'year'
         return call({
           op: 'list',
           lib,
+          ...(useEnriched ? { enriched: true, columns: ['title', 'creator', 'date', 'year', 'pdf', 'tags'] } : {}),
           search: field(q.query ?? ''),
           tag: field(q.tag ?? ''),
           start: number(q.start ?? 0),
-          collection: q.collection === undefined ? '' : key(q.collection),
-          descendants: q.descendants === true,
+          collection,
+          ...(descendants.length ? { descendants } : {}),
           sort,
           direction,
         }, caller)
       }
       case 'item': {
         fields(q, ['lib', 'key'])
-        const { item, files, related } = await call({ op: 'detail', lib, key: key(q.key) }, caller)
+        const { item, files, related } = await call(
+          { op: 'detail', lib, key: key(q.key), enriched: true },
+          caller,
+        )
         // Only bibliographic fields; no child notes or local filesystem URLs.
         const {
           key: id,
@@ -284,6 +317,27 @@ export function queries(
           files: (files || []).map(({ key: fkey, title: ftitle }) => ({ key: fkey, title: ftitle })),
           related: (related || []).map(({ key: rkey, title: rtitle }) => ({ key: rkey, title: rtitle })),
         }
+      }
+      case 'export': {
+        fields(q, ['lib', 'key', 'format'])
+        const itemKey = key(q.key)
+        const format = q.format === undefined ? 'bibtex' : field(q.format, 16)
+        requireInput(['bibtex', 'ris'].includes(format), 'Unsupported export format')
+        const res = await call({ op: 'export', lib, key: itemKey, format }, caller)
+        return { library: lib, key: itemKey, format, text: res.text }
+      }
+      case 'notes': {
+        fields(q, ['lib', 'key', 'includeTrashed'])
+        const itemKey = key(q.key)
+        const res = await call(
+          { op: 'notes', lib, key: itemKey, includeTrashed: q.includeTrashed === true },
+          caller,
+        )
+        return { library: lib, key: itemKey, ...res }
+      }
+      case 'listTrash': {
+        fields(q, ['lib', 'start'])
+        return call({ op: 'listTrash', lib, start: number(q.start ?? 0) }, caller)
       }
       case 'annotations': {
         fields(q, ['lib', 'key', 'start', 'includeTrashed'])
@@ -353,6 +407,67 @@ export function queries(
           caller,
         )
         return { library: lib, key: created.key, name, parent }
+      }
+      case 'updateCollection': {
+        await requireWrite()
+        fields(q, ['lib', 'key', 'name', 'parent'])
+        const colKey = key(q.key)
+        const name = q.name !== undefined ? field(q.name, 255).trim() : undefined
+        if (name !== undefined) requireInput(name, 'Collection name is required')
+        let parent
+        if (q.parent !== undefined) {
+          if (q.parent === false || q.parent === null || q.parent === '' || q.parent === 'none') {
+            parent = false
+          } else {
+            parent = key(q.parent)
+          }
+        }
+        requireInput(name !== undefined || parent !== undefined, 'Specify name and/or parent to update')
+        const server = await ensureServer(lib)
+        await call(
+          {
+            op: 'updateCollection',
+            lib,
+            key: colKey,
+            ...(name !== undefined ? { name } : {}),
+            ...(parent !== undefined ? { parent } : {}),
+            server,
+            confirm: true,
+          },
+          caller,
+        )
+        return {
+          ok: true,
+          library: lib,
+          key: colKey,
+          ...(name !== undefined ? { name } : {}),
+          ...(parent !== undefined ? { parent: parent || '' } : {}),
+        }
+      }
+      case 'deleteCollection': {
+        await requireWrite()
+        fields(q, ['lib', 'key', 'force'])
+        const colKey = key(q.key)
+        const force = q.force === true
+        const server = await ensureServer(lib)
+        const res = await call(
+          {
+            op: 'deleteCollection',
+            lib,
+            key: colKey,
+            force,
+            confirmDelete: true,
+            server,
+            confirm: true,
+          },
+          caller,
+        )
+        return {
+          ok: true,
+          library: lib,
+          key: colKey,
+          deletedSubcollections: res?.deletedSubcollections ?? 0,
+        }
       }
       case 'addItem': {
         await requireWrite()
@@ -431,6 +546,7 @@ export function queries(
           'lib',
           'key',
           'title',
+          'authors',
           'abstract',
           'doi',
           'date',
@@ -448,6 +564,7 @@ export function queries(
         requireInput(item.type !== 'note', 'Cannot edit notes with updateItem')
         const patch = { op: 'update', lib, key: itemKey, version: item.version }
         if (q.title !== undefined) patch.title = field(q.title, 500)
+        if (q.authors !== undefined) patch.authors = strList(q.authors, 60, 200)
         if (q.abstract !== undefined) patch.abstract = field(q.abstract, 100000)
         if (q.doi !== undefined) patch.doi = field(q.doi, 512)
         if (q.date !== undefined) patch.date = field(q.date, 100)
@@ -508,6 +625,83 @@ export function queries(
           caller,
         )
         return { ok: true, library: lib, key: itemKey, trashed: trash }
+      }
+      case 'addNote': {
+        await requireWrite()
+        fields(q, ['lib', 'key', 'text', 'tags'])
+        const itemKey = key(q.key)
+        const text = field(q.text, 30000)
+        requireInput(text.trim(), 'Note text is required')
+        const server = await ensureServer(lib)
+        const created = await call(
+          {
+            op: 'note',
+            lib,
+            key: itemKey,
+            text,
+            ...(q.tags !== undefined ? { tags: strList(q.tags, 40, 120) } : {}),
+            server,
+            confirm: true,
+          },
+          caller,
+        )
+        return { library: lib, key: created.key, parentItem: itemKey }
+      }
+      case 'updateNote': {
+        await requireWrite()
+        fields(q, ['lib', 'key', 'text', 'tags'])
+        const noteKey = key(q.key)
+        const text = q.text !== undefined ? field(q.text, 30000) : undefined
+        const tags = q.tags !== undefined ? strList(q.tags, 40, 120) : undefined
+        requireInput(text !== undefined || tags !== undefined, 'Specify text and/or tags to update')
+        const server = await ensureServer(lib)
+        await call(
+          {
+            op: 'updateNote',
+            lib,
+            key: noteKey,
+            ...(text !== undefined ? { text } : {}),
+            ...(tags !== undefined ? { tags } : {}),
+            server,
+            confirm: true,
+          },
+          caller,
+        )
+        return { ok: true, library: lib, key: noteKey }
+      }
+      case 'trashNote':
+      case 'restoreNote': {
+        await requireWrite()
+        fields(q, ['lib', 'key'])
+        const noteKey = key(q.key)
+        const trash = q.op === 'trashNote'
+        const server = await ensureServer(lib)
+        await call(
+          {
+            op: q.op,
+            lib,
+            key: noteKey,
+            ...(trash ? { confirmTrash: true } : {}),
+            server,
+            confirm: true,
+          },
+          caller,
+        )
+        return { ok: true, library: lib, key: noteKey, trashed: trash }
+      }
+      case 'addRelated':
+      case 'removeRelated': {
+        await requireWrite()
+        fields(q, ['lib', 'keyA', 'keyB'])
+        const keyA = key(q.keyA),
+          keyB = key(q.keyB)
+        requireInput(keyA !== keyB, 'Cannot relate an item to itself')
+        const server = await ensureServer(lib)
+        const res = await call(
+          { op: q.op, lib, keyA, keyB, server, confirm: true },
+          caller,
+        )
+        return { ok: true, library: lib, keyA, keyB, changed: res?.changed !== false }
       }
       case 'addAnnotation': {
         await requireWrite()
@@ -624,6 +818,43 @@ export function queries(
           caller,
         )
         return { library: lib, key: itemKey, attachmentKey: attached.key }
+      }
+      case 'graphDump': {
+        fields(q, ['lib', 'collection', 'descendants', 'limit'])
+        const collection = q.collection !== undefined ? key(q.collection) : ''
+        const descendants =
+          collection && q.descendants === true ? await resolveDescendants(lib, collection) : []
+        const limit = q.limit !== undefined ? Math.max(1, Math.min(160, number(q.limit, 160))) : 80
+        const [{ items }, cols] = await Promise.all([
+          call({ op: 'graphItems', lib, collection, descendants, limit }, caller),
+          call({ op: 'collections', lib }, caller).catch(() => []),
+        ])
+        const scope = graphScopeKey(lib, collection)
+        const existingAi = await loadAiGraph(scope)
+        const scopeName = collection ? cols.find((c) => c.key === collection)?.name || collection : 'My Library'
+        return {
+          library: lib,
+          scope,
+          scopeName,
+          count: items.length,
+          nodes: items,
+          existingAi,
+        }
+      }
+      case 'graphSave': {
+        await requireWrite()
+        fields(q, ['lib', 'collection', 'graph'])
+        const collection = q.collection !== undefined ? key(q.collection) : ''
+        const scope = graphScopeKey(lib, collection)
+        const saved = await saveAiGraph(scope, q.graph)
+        return {
+          ok: true,
+          library: lib,
+          scope,
+          clusters: saved.clusters.length,
+          edges: saved.edges.length,
+          gaps: saved.gaps.length,
+        }
       }
       default:
         throw Error('Unsupported operation')

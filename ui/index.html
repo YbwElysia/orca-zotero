@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="styles/display.css" />
     <link rel="stylesheet" href="styles/reader.css" />
     <link rel="stylesheet" href="styles/reader-text.css" />
+    <link rel="stylesheet" href="styles/graph.css" />
   </head>
   <body>
     <div id="menuBar" role="group" aria-label="文库菜单">
@@ -29,6 +30,7 @@
       <div id="paperTabs" aria-label="已打开的 PDF"></div>
       <button id="allTabs" title="已打开的标签页" data-icon="next" hidden></button>
       <div class="toolGroup">
+        <button id="graphButton" type="button" data-icon="graph" hidden><span>知识图谱</span></button>
         <button id="headlessPill" type="button" hidden><i class="headless-dot headless"></i><span>后台运行</span></button>
         <button id="settingsButton" hidden></button>
         <button id="refresh" data-icon="refresh" title="刷新文库"></button>
@@ -226,6 +228,7 @@
           </div>
         </div>
       </section>
+      <section id="graphView" hidden aria-label="论文知识图谱"></section>
     </main>
     <dialog id="writeDialog">
       <form id="write">

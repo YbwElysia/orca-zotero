@@ -2,16 +2,16 @@
   "manifestVersion": 2,
   "id": "zotero",
   "name": "Zotero for Orca",
-  "description": "Browse your local Zotero library, read and annotate PDFs, and translate or explain passages with your own AI model, without leaving Orca.",
-  "version": "1.2.1",
+  "description": "Browse your local Zotero library, read and annotate PDFs, download & attach papers straight from remote SSH servers (no Zotero Cloud), translate/explain with AI, and explore paper knowledge graphs.",
+  "version": "1.2.2",
   "author": { "name": "YbwElysia", "url": "https://github.com/YbwElysia" },
   "repository": "https://github.com/YbwElysia/orca-zotero",
   "homepage": "https://github.com/YbwElysia/orca-zotero",
   "license": "MIT",
   "icon": "assets/icon.png",
   "cover": {
-    "path": "assets/cover.png",
-    "alt": "Zotero for Orca: a library table and a PDF reader with colored annotations"
+    "path": "assets/cover.jpg",
+    "alt": "Zotero for Orca: library table, PDF reader with colored annotations, Remote SSH server download, and experimental Knowledge Graph"
   },
   "screenshots": [
     {
@@ -25,9 +25,19 @@
       "caption": "Continuous PDF reading with colored highlights and annotation cards"
     },
     {
+      "path": "assets/screenshots/remote-ssh.png",
+      "alt": "Remote SSH bridge settings with opt-in read/write toggles and local/remote skill management",
+      "caption": "Remote SSH bridge: download & attach papers directly from remote servers without Zotero Cloud"
+    },
+    {
+      "path": "assets/screenshots/graph.png",
+      "alt": "Experimental interactive paper Knowledge Graph with AI lineage arrows, clusters, and missing-paper recommendations",
+      "caption": "Experimental Paper Knowledge Graph: offline relations plus one-click AI / GPT lineage analysis"
+    },
+    {
       "path": "assets/screenshots/settings.png",
       "alt": "Chat settings with the direct API translation option",
-      "caption": "Translate through a direct OpenAI-compatible API, or explain through an Orca chat"
+      "caption": "Translate through a direct OpenAI-compatible API, or explain through one persistent Orca reading chat"
     }
   ],
   "engines": { "orca": ">=1.4.291" },
@@ -59,6 +69,15 @@
         "title": "Open Zotero library",
         "extension": ".zlibrary",
         "template": "library.zlibrary"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "zotero-status",
+        "text": "Zotero",
+        "icon": "book",
+        "tone": "neutral",
+        "tooltip": "Zotero for Orca"
       }
     ]
   }

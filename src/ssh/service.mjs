@@ -70,6 +70,7 @@ async function finish(errorMessage = '') {
         errorMessage || (online ? '' : formatSshError(stderr, 'SSH 桥接未能建立，请检查远程主机连接。'))
       await publishStatus(baseDir, {
         id,
+        pid: process.pid,
         status: nextStatus,
         sshAlias,
         hostName: current.hostName || sshAlias,
@@ -88,6 +89,8 @@ peer.on('close', () => finish())
 peer.stdin.on('error', () => finish())
 process.on('SIGTERM', () => finish())
 process.on('SIGINT', () => finish())
+process.on('uncaughtException', (err) => finish(`SSH 桥接异常退出：${err?.message || err}`))
+process.on('unhandledRejection', (err) => finish(`SSH 桥接异常退出：${err?.message || err}`))
 
 setTimeout(() => {
   if (!online) finish(formatSshError(stderr, 'SSH 桥接握手超时，请确认远程主机在线且支持 python3。'))
@@ -103,6 +106,7 @@ setInterval(async () => {
       const current = await readDesired()
       await publishStatus(baseDir, {
         id,
+        pid: process.pid,
         status: 'online',
         sshAlias,
         hostName: current?.hostName || sshAlias,

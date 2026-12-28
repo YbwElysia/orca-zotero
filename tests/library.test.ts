@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { client, markPayload } from '../src/zotero/client.mjs'
+import { client, markPayload, tagList } from '../src/zotero/client.mjs'
 import { pdfReceiver } from '../src/zotero/stage.mjs'
 import { stagedPDF } from '../src/zotero/attachments.mjs'
 import { collectionTree } from '../ui/library/collections.mjs'
@@ -417,11 +417,307 @@ test('PDF staging validates magic, chunks and SHA-256 locally; importPaper creat
     op: 'importPaper',
     server: 'A',
     confirm: true,
-    paper: { title: 'Preprint Title', arxiv: '2501.12345', authors: ['Ada Lovelace'] },
+    paper: { title: 'Preprint Title', arxiv: '2501.12345', authors: ['Ada Lovelace'], tags: ['ai', 'ml'] },
   })
   assert.equal(created.key, 'NEW12345')
   const post = calls.at(-1).payload[0]
   assert.equal(post.itemType, 'preprint')
   assert.equal(post.archiveID, '2501.12345')
   assert.equal(post.title, 'Preprint Title')
+  assert.deepEqual(post.tags, [{ tag: 'ai' }, { tag: 'ml' }])
+})
+
+test('tagList supports arrays, newline strings, empty clearing, metadata preservation and validation', () => {
+  const prev = [{ tag: 'auto', type: 1 }, { tag: 'old' }]
+  assert.deepEqual(tagList(['auto', 'new', ' new ', ''], prev), [{ tag: 'auto', type: 1 }, { tag: 'new' }])
+  assert.deepEqual(tagList('auto\r\nnew\nnew', prev), [{ tag: 'auto', type: 1 }, { tag: 'new' }])
+  assert.deepEqual(tagList([], prev), [])
+  assert.deepEqual(tagList('', prev), [])
+  assert.throws(() => tagList(123, prev))
+  assert.throws(() => tagList([123], prev))
+  assert.throws(() => tagList(['a'.repeat(251)], prev))
+  assert.throws(() => tagList(Array.from({ length: 201 }, (_, i) => `t${i}`), prev))
+})
+
+test('updateCollection, deleteCollection, notes CRUD, related links, authors update and listTrash work with Zotero 10 headers and safety checks', async () => {
+  const calls = []
+  const state = {
+    collections: new Map([
+      ['COLROOT1', { key: 'COLROOT1', version: 10, data: { key: 'COLROOT1', name: 'Root', parentCollection: false }, meta: { numItems: 0, numCollections: 1 } }],
+      ['COLSUB01', { key: 'COLSUB01', version: 11, data: { key: 'COLSUB01', name: 'Sub', parentCollection: 'COLROOT1' }, meta: { numItems: 0, numCollections: 0 } }],
+      ['COLFULL1', { key: 'COLFULL1', version: 12, data: { key: 'COLFULL1', name: 'FullRoot', parentCollection: false }, meta: { numItems: 0, numCollections: 1 } }],
+      ['COLFULL2', { key: 'COLFULL2', version: 13, data: { key: 'COLFULL2', name: 'FullSub', parentCollection: 'COLFULL1' }, meta: { numItems: 2, numCollections: 0 } }],
+      ['COLOTHR1', { key: 'COLOTHR1', version: 14, data: { key: 'COLOTHR1', name: 'Other', parentCollection: false }, meta: { numItems: 0, numCollections: 0 } }],
+    ]),
+    items: new Map([
+      [
+        'ITEMAAA1',
+        {
+          key: 'ITEMAAA1',
+          version: 5,
+          library: { type: 'user', id: 99 },
+          data: {
+            key: 'ITEMAAA1',
+            itemType: 'journalArticle',
+            title: 'Paper A',
+            tags: [{ tag: 'keep', type: 1 }],
+            relations: { 'owl:sameAs': 'http://example.org/x' },
+          },
+        },
+      ],
+      [
+        'ITEMBBB2',
+        {
+          key: 'ITEMBBB2',
+          version: 6,
+          library: { type: 'user', id: 99 },
+          data: {
+            key: 'ITEMBBB2',
+            itemType: 'journalArticle',
+            title: 'Paper B',
+            tags: [],
+            relations: {},
+          },
+        },
+      ],
+      [
+        'NOTEAAA1',
+        {
+          key: 'NOTEAAA1',
+          version: 2,
+          library: { type: 'user', id: 99 },
+          data: {
+            key: 'NOTEAAA1',
+            itemType: 'note',
+            parentItem: 'ITEMAAA1',
+            note: '<p>Hello &amp; world<br>Line 2</p>',
+            tags: [{ tag: 'memo', type: 1 }],
+            deleted: 0,
+          },
+        },
+      ],
+    ]),
+  }
+  const ok = (data, status = 200, headers = {}) =>
+    new Response(status === 204 ? null : JSON.stringify(data), {
+      status,
+      headers: { 'Zotero-Server-ID': 'S1', ...headers },
+    })
+  const fetcher = async (url, init) => {
+    const { pathname, searchParams } = new URL(url)
+    const payload = init.body ? JSON.parse(init.body) : undefined
+    calls.push({ method: init.method, pathname, searchParams, headers: init.headers, payload })
+    if (pathname === '/api/') return ok({})
+    if (pathname === '/api/users/0/groups') return ok([])
+    if (pathname === '/api/local/authorize') return ok({ key: 'tok-1', remember: true })
+    if (pathname === '/api/users/0/collections' && init.method === 'GET')
+      return ok([...state.collections.values()])
+    const colMatch = pathname.match(/^\/api\/users\/0\/collections\/([A-Z0-9]{8})$/)
+    if (colMatch) {
+      const k = colMatch[1]
+      const row = state.collections.get(k)
+      if (!row) return ok('Not found', 404)
+      if (init.method === 'GET') return ok(row)
+      if (init.method === 'PATCH') {
+        row.version += 1
+        if (payload.name !== undefined) row.data.name = payload.name
+        if (payload.parentCollection !== undefined) row.data.parentCollection = payload.parentCollection
+        return ok(null, 204)
+      }
+      if (init.method === 'DELETE') {
+        if (init.headers['If-Unmodified-Since-Version'] !== String(row.version))
+          return ok('Precondition required', 428)
+        state.collections.delete(k)
+        return ok(null, 204)
+      }
+    }
+    if (pathname === '/api/users/0/items/trash' && init.method === 'GET') {
+      return ok(
+        [{ key: 'TRASH001', version: 9, data: { key: 'TRASH001', itemType: 'journalArticle', title: 'Old Paper', deleted: 1 } }],
+        200,
+        { 'Total-Results': '1' },
+      )
+    }
+    if (pathname === '/api/users/0/items/ITEMAAA1/children' && init.method === 'GET') {
+      return ok([state.items.get('NOTEAAA1')])
+    }
+    const itemMatch = pathname.match(/^\/api\/users\/0\/items\/([A-Z0-9]{8})$/)
+    if (itemMatch) {
+      const row = state.items.get(itemMatch[1])
+      if (!row) return ok('Not found', 404)
+      if (init.method === 'GET') return ok(row)
+      if (init.method === 'PATCH') {
+        row.version += 1
+        if (payload.tags !== undefined) row.data.tags = payload.tags
+        if (payload.creators !== undefined) row.data.creators = payload.creators
+        if (payload.note !== undefined) row.data.note = payload.note
+        if (payload.deleted !== undefined) row.data.deleted = payload.deleted
+        if (payload.relations !== undefined) row.data.relations = payload.relations
+        return ok(null, 204)
+      }
+    }
+    if (pathname === '/api/users/0/items' && init.method === 'POST') {
+      return ok({ successful: { 0: { key: 'NEWNOTE1' } } })
+    }
+    throw Error(`unexpected ${init.method} ${pathname}`)
+  }
+
+  const call = client(fetcher)
+  await call({ op: 'connect' })
+
+  // 1. update item with array tags, empty tags, and array authors
+  await call({
+    op: 'update',
+    server: 'S1',
+    confirm: true,
+    key: 'ITEMAAA1',
+    version: 5,
+    tags: ['keep', 'added'],
+    authors: ['Ada Lovelace', 'Grace Hopper'],
+  })
+  assert.deepEqual(calls.at(-1).payload.tags, [{ tag: 'keep', type: 1 }, { tag: 'added' }])
+  assert.deepEqual(calls.at(-1).payload.creators, [
+    { creatorType: 'author', name: 'Ada Lovelace' },
+    { creatorType: 'author', name: 'Grace Hopper' },
+  ])
+  await call({ op: 'update', server: 'S1', confirm: true, key: 'ITEMAAA1', version: 6, tags: [] })
+  assert.deepEqual(calls.at(-1).payload.tags, [])
+
+  // 2. updateCollection rename, reparent, move to root, and cycle guards
+  await assert.rejects(
+    call({ op: 'updateCollection', server: 'S1', confirm: true, key: 'COLROOT1', parent: 'COLROOT1' }),
+    /自己的子分类/,
+  )
+  await assert.rejects(
+    call({ op: 'updateCollection', server: 'S1', confirm: true, key: 'COLROOT1', parent: 'COLSUB01' }),
+    /移动到其子分类下/,
+  )
+  await assert.rejects(
+    call({ op: 'updateCollection', server: 'S1', confirm: true, key: 'COLROOT1', parent: 'MISSING1' }),
+    /目标父分类不存在/,
+  )
+  await call({
+    op: 'updateCollection',
+    server: 'S1',
+    confirm: true,
+    key: 'COLSUB01',
+    name: 'Renamed Sub',
+    parent: false,
+  })
+  assert.deepEqual(calls.at(-1).payload, { version: 11, name: 'Renamed Sub', parentCollection: false })
+  await call({
+    op: 'updateCollection',
+    server: 'S1',
+    confirm: true,
+    key: 'COLSUB01',
+    parent: 'COLROOT1',
+  })
+  assert.equal(calls.at(-1).payload.parentCollection, 'COLROOT1')
+
+  // 3. deleteCollection: non-empty descendant refused without force, succeeds with force; empty subtree succeeds
+  await assert.rejects(
+    call({ op: 'deleteCollection', server: 'S1', confirm: true, confirmDelete: true, key: 'COLFULL1' }),
+    /--force/,
+  )
+  const forced = await call({
+    op: 'deleteCollection',
+    server: 'S1',
+    confirm: true,
+    confirmDelete: true,
+    key: 'COLFULL1',
+    force: true,
+  })
+  assert.equal(forced.ok, true)
+  assert.equal(forced.deletedSubcollections, 1)
+  assert.equal(calls.at(-1).method, 'DELETE')
+  assert.equal(calls.at(-1).headers['If-Unmodified-Since-Version'], '12')
+
+  const emptySubtree = await call({
+    op: 'deleteCollection',
+    server: 'S1',
+    confirm: true,
+    confirmDelete: true,
+    key: 'COLROOT1',
+  })
+  assert.equal(emptySubtree.ok, true)
+  assert.equal(emptySubtree.deletedSubcollections, 1)
+
+  // 4. notes list, add with tags, update, trash, restore
+  const listed = await call({ op: 'notes', key: 'ITEMAAA1' })
+  assert.equal(listed.notes.length, 1)
+  assert.equal(listed.notes[0].text, 'Hello & world\nLine 2')
+  const addedNote = await call({
+    op: 'note',
+    server: 'S1',
+    confirm: true,
+    key: 'ITEMAAA1',
+    text: 'New note',
+    tags: ['reading'],
+  })
+  assert.equal(addedNote.key, 'NEWNOTE1')
+  assert.deepEqual(calls.at(-1).payload[0].tags, [{ tag: 'reading' }])
+  await call({
+    op: 'updateNote',
+    server: 'S1',
+    confirm: true,
+    key: 'NOTEAAA1',
+    text: 'Edited',
+    tags: ['memo', 'extra'],
+  })
+  assert.equal(calls.at(-1).payload.note, '<p>Edited</p>')
+  assert.deepEqual(calls.at(-1).payload.tags, [{ tag: 'memo', type: 1 }, { tag: 'extra' }])
+  await assert.rejects(
+    call({ op: 'updateNote', server: 'S1', confirm: true, key: 'ITEMAAA1', text: 'Not a note' }),
+    /笔记条目/,
+  )
+  await call({ op: 'trashNote', server: 'S1', confirm: true, confirmTrash: true, key: 'NOTEAAA1' })
+  assert.equal(calls.at(-1).payload.deleted, 1)
+  await call({ op: 'restoreNote', server: 'S1', confirm: true, key: 'NOTEAAA1' })
+  assert.equal(calls.at(-1).payload.deleted, 0)
+
+  // 5. addRelated & removeRelated bidirectional updates
+  await assert.rejects(
+    call({ op: 'addRelated', server: 'S1', confirm: true, keyA: 'ITEMAAA1', keyB: 'ITEMAAA1' }),
+    /自身/,
+  )
+  const relAdd = await call({
+    op: 'addRelated',
+    server: 'S1',
+    confirm: true,
+    keyA: 'ITEMAAA1',
+    keyB: 'ITEMBBB2',
+  })
+  assert.equal(relAdd.changed, true)
+  assert.deepEqual(state.items.get('ITEMAAA1').data.relations, {
+    'owl:sameAs': 'http://example.org/x',
+    'dc:relation': 'http://zotero.org/users/99/items/ITEMBBB2',
+  })
+  assert.deepEqual(state.items.get('ITEMBBB2').data.relations, {
+    'dc:relation': 'http://zotero.org/users/99/items/ITEMAAA1',
+  })
+  // Idempotent second add
+  const relDup = await call({
+    op: 'addRelated',
+    server: 'S1',
+    confirm: true,
+    keyA: 'ITEMAAA1',
+    keyB: 'ITEMBBB2',
+  })
+  assert.equal(relDup.changed, false)
+  // Remove clears dc:relation while preserving other RDF keys
+  const relRem = await call({
+    op: 'removeRelated',
+    server: 'S1',
+    confirm: true,
+    keyA: 'ITEMAAA1',
+    keyB: 'ITEMBBB2',
+  })
+  assert.equal(relRem.changed, true)
+  assert.deepEqual(state.items.get('ITEMAAA1').data.relations, { 'owl:sameAs': 'http://example.org/x' })
+  assert.deepEqual(state.items.get('ITEMBBB2').data.relations, {})
+
+  // 6. listTrash
+  const trashed = await call({ op: 'listTrash', start: 0 })
+  assert.equal(trashed.total, 1)
+  assert.equal(trashed.items[0].key, 'TRASH001')
 })

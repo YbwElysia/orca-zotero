@@ -7,6 +7,8 @@ const english = new Map(
     设置: 'Settings',
     主题: 'Theme',
     帮助: 'Help',
+    知识图谱: 'Knowledge Graph',
+    论文知识图谱: 'Paper knowledge graph',
     我的文库: 'My Library',
     '已打开的 PDF': 'Open PDFs',
     已打开的标签页: 'Open tabs',

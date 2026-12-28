@@ -14,7 +14,7 @@ import {
   uploadCaptureOverSsh,
   validSshAlias,
 } from '../src/ssh/ssh.mjs'
-import { createBridgeController, publishStatus } from '../src/ssh/control.mjs'
+import { createBridgeController, publishStatus, resolveNodeExecutable } from '../src/ssh/control.mjs'
 
 function fakeSpawn({ stdout = '', stderr = '', code = 0, capture } = {}) {
   return (exe, args, opts) => {
@@ -191,4 +191,101 @@ test('bridge controller saves config, starts/stops sessions, syncs/removes remot
   assert.equal(cleaned.status, 'offline')
   assert.deepEqual(removed, ['lab-gpu'])
   assert.deepEqual(cleaned.config.installedPaths, [])
+})
+
+test('resolveNodeExecutable avoids Bun AOT orca-runtime and Electron binaries', () => {
+  // Real Node.js binary is reused directly.
+  assert.equal(
+    resolveNodeExecutable({
+      execPath: 'C:\\Program Files\\nodejs\\node.exe',
+      versions: { node: '22.20.0' },
+      platform: 'win32',
+      env: {},
+      exists: () => false,
+    }),
+    'C:\\Program Files\\nodejs\\node.exe',
+  )
+
+  // Orca's Bun AOT runtime (orca-runtime.exe) must resolve real node.exe from PATH.
+  assert.equal(
+    resolveNodeExecutable({
+      execPath: 'C:\\Users\\u\\AppData\\Local\\Programs\\orca\\resources\\runtime\\bun-aot\\orca-runtime.exe',
+      versions: { node: '22.0.0', bun: '1.2.0' },
+      platform: 'win32',
+      env: { Path: '"D:\\Programing\\nodejs";C:\\Windows\\System32' },
+      exists: (p) => p === 'D:\\Programing\\nodejs\\node.exe',
+    }),
+    'D:\\Programing\\nodejs\\node.exe',
+  )
+
+  // Electron binary with minimal PATH falls back to well-known POSIX Node locations.
+  assert.equal(
+    resolveNodeExecutable({
+      execPath: '/Applications/Orca.app/Contents/MacOS/Orca',
+      versions: { node: '22.0.0', electron: '45.0.0' },
+      platform: 'darwin',
+      env: { PATH: '/usr/bin:/bin' },
+      exists: (p) => p === '/opt/homebrew/bin/node',
+    }),
+    '/opt/homebrew/bin/node',
+  )
+})
+
+test('maybeAutoConnect respects manual disconnect, serializes concurrent attempts, and reports ENOENT clearly', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'zotero-autoconnect-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  let spawns = 0
+  let syncs = 0
+  let failEnoent = false
+  const hosts = [{ id: 'ssh-1', name: 'gpu-1', connected: true, environmentId: 'env-1', environmentName: 'gpu-1', platform: 'linux' }]
+  const ctrl = createBridgeController({
+    dir: join(dir, 'bridge'),
+    home: dir,
+    listHosts: async () => hosts,
+    deploySkill: async () => {
+      syncs++
+      return { installed: ['/home/u/.agents/skills/zotero-local'] }
+    },
+    allowed: async () => {},
+    spawnWorker: (sessionId, alias, bdir) => {
+      spawns++
+      const worker = new EventEmitter()
+      queueMicrotask(() => {
+        if (failEnoent) {
+          const err = Object.assign(new Error('spawn node.exe ENOENT'), { code: 'ENOENT' })
+          worker.emit('error', err)
+          return
+        }
+        publishStatus(bdir, { id: sessionId, status: 'online', sshAlias: alias, hostName: 'gpu-1', error: '' })
+      })
+      return worker
+    },
+  })
+
+  await ctrl.handle({
+    op: 'bridgeSave',
+    confirm: true,
+    config: { hostId: 'ssh-1', hostName: 'gpu-1', sshAlias: 'gpu-1', environmentId: 'env-1', autoConnect: true },
+  })
+
+  // Concurrent auto-connect calls only spawn once.
+  await Promise.all([ctrl.maybeAutoConnect(), ctrl.maybeAutoConnect()])
+  assert.equal(spawns, 1)
+  assert.equal(syncs, 1)
+
+  // Manual disconnect prevents periodic auto-connect from overriding user intent.
+  await ctrl.handle({ op: 'bridgeStop' })
+  await ctrl.maybeAutoConnect()
+  assert.equal(spawns, 1)
+
+  // Re-enabling autoConnect clears manualStopped; ENOENT gives actionable Node.js error message.
+  failEnoent = true
+  await ctrl.handle({
+    op: 'bridgeSave',
+    confirm: true,
+    config: { hostId: 'ssh-1', hostName: 'gpu-1', sshAlias: 'gpu-1', environmentId: 'env-1', autoConnect: true },
+  })
+  const failed = await ctrl.handle({ op: 'bridgeStart', confirm: true, sshAlias: 'gpu-1' })
+  assert.equal(failed.status, 'failed')
+  assert.match(failed.error, /Node\.js/)
 })

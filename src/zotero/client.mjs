@@ -4,6 +4,7 @@ import { libraryTags } from './tags.mjs'
 import { pdfReceiver } from './stage.mjs'
 import { stagedPDF, uploadPDF } from './attachments.mjs'
 import { enrichedList, enrichedDetail } from './metadata.mjs'
+import { extractRelatedKeys } from './graph.mjs'
 
 const endpoint = 'http://127.0.0.1:23119/api/'
 // 720 KiB encodes to 960 KiB, leaving room under Orca's 1 MiB JSON reply cap.
@@ -97,15 +98,121 @@ function annotation(item) {
     tags: (d.tags || []).map((t) => t.tag),
   }
 }
-function tagList(value, previous = []) {
-  const existing = new Map(previous.map((t) => [t.tag, t]))
-  const names = new Set(
-    field(value)
+export function tagList(value, previous = []) {
+  const existing = new Map((previous || []).map((t) => [t.tag, t]))
+  let raw
+  if (Array.isArray(value)) {
+    check(value.length <= 200, '字段过长或格式错误')
+    raw = value.map((t) => field(t, 250).trim()).filter(Boolean)
+  } else {
+    raw = field(value)
       .split('\n')
       .map((t) => t.trim())
-      .filter(Boolean),
-  )
+      .filter(Boolean)
+    check(raw.length <= 200, '字段过长或格式错误')
+    for (const t of raw) field(t, 250)
+  }
+  const names = new Set(raw)
   return Array.from(names, (tag) => existing.get(tag) || { tag })
+}
+function formatNoteHtml(rawText) {
+  const text = field(rawText, 30000).trim()
+  check(text, '请输入笔记')
+  return (
+    '<p>' +
+    text
+      .replaceAll('\r\n', '\n')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('\n', '<br>') +
+    '</p>'
+  )
+}
+function stripNoteHtml(html) {
+  if (typeof html !== 'string' || !html) return ''
+  return html
+    .replace(/<\/(?:p|div|li|h[1-6]|tr|blockquote)>|<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(
+      /&(amp|lt|gt|quot|apos|nbsp|#39);/g,
+      (_, entity) =>
+        ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" })[entity],
+    )
+    .replace(/\r\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+function mapNote(row) {
+  const d = row.data || row
+  const html = String(d.note || '').slice(0, 45000)
+  return {
+    key: row.key || d.key,
+    version: row.version ?? d.version,
+    parentItem: d.parentItem || '',
+    html,
+    text: stripNoteHtml(html),
+    tags: (d.tags || []).map((t) => t.tag),
+    dateAdded: d.dateAdded || '',
+    dateModified: d.dateModified || '',
+    deleted: Boolean(d.deleted),
+  }
+}
+function collectionSubtree(rows, rootKey) {
+  const byParent = new Map()
+  for (const c of rows) {
+    const p = c.data?.parentCollection || ''
+    if (!byParent.has(p)) byParent.set(p, [])
+    byParent.get(p).push(c.key)
+  }
+  const subtree = [rootKey]
+  const visited = new Set([rootKey])
+  for (let i = 0; i < subtree.length; i++) {
+    for (const child of byParent.get(subtree[i]) || []) {
+      if (!visited.has(child)) {
+        visited.add(child)
+        subtree.push(child)
+      }
+    }
+  }
+  return subtree
+}
+function relationUri(row, targetKey) {
+  const lib = row.library
+  if (lib?.type === 'group' && Number.isSafeInteger(lib.id) && lib.id > 0)
+    return `http://zotero.org/groups/${lib.id}/items/${targetKey}`
+  if (lib?.type === 'user' && Number.isSafeInteger(lib.id) && lib.id > 0)
+    return `http://zotero.org/users/${lib.id}/items/${targetKey}`
+  try {
+    const alt = new URL(lib?.links?.alternate?.href || '')
+    if (
+      (alt.hostname === 'www.zotero.org' || alt.hostname === 'zotero.org') &&
+      /^\/(?:users\/(?:local\/)?[a-z0-9]+|groups\/[1-9]\d*)$/i.test(alt.pathname)
+    )
+      return `http://zotero.org${alt.pathname}/items/${targetKey}`
+  } catch {}
+  try {
+    const self = new URL(row.links?.self?.href || '')
+    const m = self.pathname.match(
+      /(\/(?:users\/(?:local\/)?[a-z0-9]+|groups\/[1-9]\d*))\/items\/[A-Z0-9]{8}$/i,
+    )
+    if (m) return `http://zotero.org${m[1]}/items/${targetKey}`
+  } catch {}
+  throw Error('无法确定条目的文库关联标识')
+}
+function parseRelationList(relations) {
+  const raw = relations?.['dc:relation']
+  return Array.isArray(raw)
+    ? raw.filter((x) => typeof x === 'string')
+    : typeof raw === 'string'
+      ? [raw]
+      : []
+}
+function matchesRelationKey(uri, targetKey) {
+  const m =
+    typeof uri === 'string' &&
+    uri.match(/^https?:\/\/(?:www\.)?zotero\.org\/[^?#]+\/items\/([A-Z0-9]{8})(?:$|[?#])/)
+  return Boolean(m && m[1] === targetKey)
 }
 export function markPayload(q) {
   const page = index(q.page),
@@ -151,7 +258,7 @@ export function client(fetcher = fetch, { authStore, isHeadless = () => false, o
     remembered = ''
   const pdfFiles = new Map()
   async function request(path, opts = {}) {
-    const headers = { 'Zotero-API-Version': '3' }
+    const headers = { ...(opts.headers || {}), 'Zotero-API-Version': '3' }
     if (server) headers['Zotero-Server-ID'] = server
     if (opts.token) headers['Zotero-API-Key'] = opts.token
     const form = opts.body instanceof URLSearchParams,
@@ -189,6 +296,7 @@ export function client(fetcher = fetch, { authStore, isHeadless = () => false, o
           ? '授权被拒绝或库只读'
           : '请在 Zotero 设置 → 高级中勾选「允许此计算机上的其他应用程序与 Zotero 通讯」',
         412: '数据或实例已变更，请刷新后再试',
+        428: '数据版本校验失败，请刷新后再试',
         429: '请求过于频繁，稍后再试',
       }
       throw Error(messages[res.status] || `Zotero ${res.status}: ${(await res.text()).slice(0, 180)}`)
@@ -211,7 +319,7 @@ export function client(fetcher = fetch, { authStore, isHeadless = () => false, o
     }
     return out
   }
-  async function write(path, method, body, q, signal) {
+  async function write(path, method, body, q, signal, extraHeaders) {
     check(
       server && q.server === server && q.confirm === true,
       '请刷新文库，确认在同一 Zotero 10 实例中写入',
@@ -222,8 +330,14 @@ export function client(fetcher = fetch, { authStore, isHeadless = () => false, o
     try {
       let token = remembered || (authStore ? await authStore.get(server) : '')
       const sendWrite = async (keyToken) => {
-        const res = await request(path, { method, token: keyToken, body, signal: stop })
-        if (method === 'PATCH' || res.status === 204) return { ok: true }
+        const res = await request(path, {
+          method,
+          token: keyToken,
+          body,
+          signal: stop,
+          headers: extraHeaders,
+        })
+        if (method === 'PATCH' || method === 'DELETE' || res.status === 204) return { ok: true }
         const result = await res.json()
         if (body instanceof URLSearchParams) return result
         if (result.failed?.[0]) throw Error(result.failed[0].message || 'Zotero 拒绝了写入')
@@ -370,6 +484,54 @@ export function client(fetcher = fetch, { authStore, isHeadless = () => false, o
           items: rows.map(legacyListRow),
           total: Number(res.headers.get('Total-Results') || rows.length),
         }
+      }
+      case 'graphItems': {
+        const cap = Math.max(1, Math.min(160, Number.isSafeInteger(q.limit) ? q.limit : 120))
+        const descendants = Array.isArray(q.descendants) ? q.descendants.filter((x) => /^[A-Z0-9]{8}$/.test(x)) : []
+        const collectionKey = q.collection ? key(q.collection) : ''
+        const wantCols = collectionKey ? new Set([collectionKey, ...descendants]) : null
+        const path = collectionKey && !descendants.length ? lib + '/collections/' + collectionKey + '/items/top' : items + '/top'
+        const raw = []
+        for (let offset = 0; raw.length < cap; ) {
+          const params = new URLSearchParams({
+            start: String(offset),
+            limit: '100',
+            sort: 'dateModified',
+            direction: 'desc',
+          })
+          const res = await request(path + '?' + params)
+          const page = await res.json()
+          if (!page.length) break
+          for (const row of page) {
+            const d = row.data || row
+            if (['note', 'attachment', 'annotation'].includes(d.itemType)) continue
+            if (wantCols && !(d.collections || []).some((c) => wantCols.has(c))) continue
+            const authorList = (d.creators || [])
+              .map((a) => a.name || [a.firstName, a.lastName].filter(Boolean).join(' '))
+              .map((s) => s.trim())
+              .filter(Boolean)
+            const dateStr = d.date || ''
+            raw.push({
+              key: row.key || d.key,
+              title: (d.title || 'Untitled').slice(0, 300),
+              authors: authorList.join(', ').slice(0, 400),
+              authorList: authorList.slice(0, 20),
+              year: String(row.meta?.parsedDate || dateStr).match(/\b[1-9]\d{3}\b/)?.[0] || '',
+              date: dateStr.slice(0, 64),
+              publication: (d.publicationTitle || d.bookTitle || d.conferenceName || '').slice(0, 200),
+              doi: (d.DOI || '').slice(0, 200),
+              abstract: (d.abstractNote || '').slice(0, 1800),
+              tags: (d.tags || []).map((t) => t.tag).filter(Boolean).slice(0, 40),
+              collections: Array.isArray(d.collections) ? d.collections.slice(0, 20) : [],
+              hasPdf: isPDF(d) || row.links?.attachment?.attachmentType === 'application/pdf',
+              related: extractRelatedKeys(d.relations),
+            })
+            if (raw.length >= cap) break
+          }
+          offset += page.length
+          if (page.length < 100 || offset >= Number(res.headers.get('Total-Results') || Infinity) || offset >= 1500) break
+        }
+        return { items: raw }
       }
       case 'detail': {
         const path = items + '/' + key(q.key),
@@ -544,25 +706,207 @@ export function client(fetcher = fetch, { authStore, isHeadless = () => false, o
           caller.signal,
         )
       }
-      case 'note': {
-        const text = field(q.text, 30000).trim()
-        check(text, '请输入笔记')
-        const note =
-          '<p>' +
-          text
-            .replaceAll('\r\n', '\n')
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('\n', '<br>') +
-          '</p>'
-        return write(
-          items,
-          'POST',
-          [{ itemType: 'note', parentItem: key(q.key), note }],
-          q,
-          caller.signal,
+      case 'updateCollection': {
+        check(
+          server && q.server === server && q.confirm === true,
+          '请刷新文库，确认在同一 Zotero 10 实例中写入',
         )
+        const colKey = key(q.key)
+        check(q.name !== undefined || q.parent !== undefined, '没有更改')
+        const path = lib + '/collections/' + colKey
+        const current = await get(path)
+        check(current.key === colKey, '分类不存在')
+        if (q.version !== undefined)
+          check(current.version === index(q.version), '分类已更新，请刷新后重试')
+        const patch = { version: current.version }
+        if (q.name !== undefined) {
+          const name = field(q.name, 255).trim()
+          check(name, '请输入分类名')
+          patch.name = name
+        }
+        if (q.parent !== undefined) {
+          if (q.parent === '' || q.parent === false || q.parent === null) {
+            patch.parentCollection = false
+          } else {
+            const parentKey = key(q.parent)
+            check(parentKey !== colKey, '不能将分类设为自己的子分类')
+            const rows = await all(lib + '/collections')
+            check(rows.some((c) => c.key === parentKey), '目标父分类不存在')
+            const subtree = collectionSubtree(rows, colKey)
+            check(!subtree.includes(parentKey), '不能将分类移动到其子分类下')
+            patch.parentCollection = parentKey
+          }
+        }
+        return write(path, 'PATCH', patch, q, caller.signal)
+      }
+      case 'deleteCollection': {
+        check(
+          server && q.server === server && q.confirm === true,
+          '请刷新文库，确认在同一 Zotero 10 实例中写入',
+        )
+        check(q.confirmDelete === true, '请确认删除该分类')
+        const colKey = key(q.key)
+        const path = lib + '/collections/' + colKey
+        const current = await get(path)
+        check(current.key === colKey, '分类不存在')
+        if (q.version !== undefined)
+          check(current.version === index(q.version), '分类已更新，请刷新后重试')
+        const rows = await all(lib + '/collections')
+        const subtree = collectionSubtree(rows, colKey)
+        if (q.force !== true) {
+          const byKey = new Map(rows.map((c) => [c.key, c]))
+          for (const k of subtree) {
+            const row = k === colKey ? current : byKey.get(k)
+            let count
+            if (Number.isSafeInteger(row?.meta?.numItems)) {
+              count = row.meta.numItems
+            } else {
+              const res = await request(lib + '/collections/' + k + '/items/top?limit=1')
+              const sample = await res.json()
+              count = Number(res.headers.get('Total-Results') || 0) || sample.length
+            }
+            if (count > 0) throw Error('分类或其子分类包含条目，请先移除条目或使用 --force 强制删除')
+          }
+        }
+        await write(path, 'DELETE', undefined, q, caller.signal, {
+          'If-Unmodified-Since-Version': String(current.version),
+        })
+        return { ok: true, key: colKey, deletedSubcollections: subtree.length - 1 }
+      }
+      case 'notes': {
+        const parentKey = key(q.key)
+        const rows = await all(
+          items +
+            '/' +
+            parentKey +
+            '/children' +
+            (q.includeTrashed === true ? '?includeTrashed=1' : ''),
+        )
+        const children = rows.filter(
+          (x) => x.data?.itemType === 'note' && x.data?.parentItem === parentKey,
+        )
+        return {
+          notes: children.filter((x) => !x.data?.deleted).map(mapNote),
+          ...(q.includeTrashed === true
+            ? { trashed: children.filter((x) => x.data?.deleted).map(mapNote) }
+            : {}),
+        }
+      }
+      case 'note': {
+        const note = formatNoteHtml(q.text)
+        const data = { itemType: 'note', parentItem: key(q.key), note }
+        if (q.tags !== undefined) data.tags = tagList(q.tags)
+        return write(items, 'POST', [data], q, caller.signal)
+      }
+      case 'updateNote': {
+        check(
+          server && q.server === server && q.confirm === true,
+          '请刷新文库，确认在同一 Zotero 10 实例中写入',
+        )
+        const noteKey = key(q.key)
+        const path = items + '/' + noteKey
+        const row = await get(path)
+        const d = row.data
+        check(row.key === noteKey && d?.itemType === 'note' && !d.deleted, '只能编辑未删除的笔记条目')
+        if (q.version !== undefined)
+          check(row.version === index(q.version), '条目已更新，请刷新后重试')
+        const patch = { version: row.version }
+        if (q.text !== undefined) patch.note = formatNoteHtml(q.text)
+        if (q.tags !== undefined) patch.tags = tagList(q.tags, d.tags)
+        check(Object.keys(patch).length > 1, '没有更改')
+        return write(path, 'PATCH', patch, q, caller.signal)
+      }
+      case 'trashNote':
+      case 'restoreNote': {
+        check(
+          server && q.server === server && q.confirm === true,
+          '请刷新文库，确认在同一 Zotero 10 实例中写入',
+        )
+        const trash = q.op === 'trashNote'
+        if (trash) check(q.confirmTrash === true, '请确认将笔记移入回收站')
+        const noteKey = key(q.key)
+        const path = items + '/' + noteKey
+        const row = await get(path)
+        const d = row.data
+        check(row.key === noteKey && d?.itemType === 'note', '只能操作笔记条目')
+        if (q.version !== undefined)
+          check(row.version === index(q.version), '条目已更新，请刷新后重试')
+        check(Boolean(d.deleted) === !trash, '笔记状态已变更，请刷新后再试')
+        return write(path, 'PATCH', { version: row.version, deleted: trash ? 1 : 0 }, q, caller.signal)
+      }
+      case 'addRelated':
+      case 'removeRelated': {
+        check(
+          server && q.server === server && q.confirm === true,
+          '请刷新文库，确认在同一 Zotero 10 实例中写入',
+        )
+        const keyA = key(q.keyA),
+          keyB = key(q.keyB)
+        check(keyA !== keyB, '不能将条目与自身关联')
+        const add = q.op === 'addRelated'
+        const [rowA, rowB] = await Promise.all([get(items + '/' + keyA), get(items + '/' + keyB)])
+        for (const [k, row] of [
+          [keyA, rowA],
+          [keyB, rowB],
+        ]) {
+          check(
+            row.key === k && row.data?.itemType !== 'annotation' && !row.data?.deleted,
+            '只能关联未删除的非标注条目',
+          )
+        }
+        const uriB = relationUri(rowA, keyB)
+        const uriA = relationUri(rowB, keyA)
+        const buildNextRelations = (row, targetKey, targetUri) => {
+          const currentList = parseRelationList(row.data?.relations)
+          const has = currentList.some((u) => u === targetUri || matchesRelationKey(u, targetKey))
+          if (add && has) return null
+          if (!add && !has) return null
+          const nextList = add
+            ? [...currentList, targetUri]
+            : currentList.filter((u) => u !== targetUri && !matchesRelationKey(u, targetKey))
+          const next = { ...(row.data?.relations || {}) }
+          if (nextList.length === 0) delete next['dc:relation']
+          else next['dc:relation'] = nextList.length === 1 ? nextList[0] : nextList
+          return next
+        }
+        const relA = buildNextRelations(rowA, keyB, uriB)
+        const relB = buildNextRelations(rowB, keyA, uriA)
+        let changed = false
+        if (relA !== null) {
+          await write(
+            items + '/' + keyA,
+            'PATCH',
+            { version: rowA.version, relations: relA },
+            q,
+            caller.signal,
+          )
+          changed = true
+        }
+        if (relB !== null) {
+          await write(
+            items + '/' + keyB,
+            'PATCH',
+            { version: rowB.version, relations: relB },
+            q,
+            caller.signal,
+          )
+          changed = true
+        }
+        return { ok: true, keyA, keyB, changed }
+      }
+      case 'listTrash': {
+        const params = new URLSearchParams({
+          start: String(index(q.start || 0)),
+          limit: '40',
+          sort: 'dateModified',
+          direction: 'desc',
+        })
+        const res = await request(items + '/trash?' + params)
+        const rows = await res.json()
+        return {
+          items: rows.map(legacyListRow),
+          total: Number(res.headers.get('Total-Results') || rows.length),
+        }
       }
       case 'article': {
         const title = field(q.title).trim()
@@ -588,6 +932,21 @@ export function client(fetcher = fetch, { authStore, isHeadless = () => false, o
         if (q.title !== undefined) {
           patch.title = field(q.title).trim()
           check(patch.title, '标题不能为空')
+        }
+        if (q.authors !== undefined) {
+          let authors
+          if (Array.isArray(q.authors)) {
+            check(q.authors.length <= 60, '字段过长或格式错误')
+            authors = q.authors.map((name) => field(name, 200).trim()).filter(Boolean)
+          } else {
+            authors = field(q.authors, 5000)
+              .split('\n')
+              .map((x) => x.trim())
+              .filter(Boolean)
+            check(authors.length <= 60, '字段过长或格式错误')
+            for (const name of authors) field(name, 200)
+          }
+          patch.creators = authors.map((name) => ({ creatorType: 'author', name }))
         }
         if (q.abstract !== undefined) patch.abstractNote = field(q.abstract, 100000)
         if (q.doi !== undefined) patch.DOI = field(q.doi, 512).trim()

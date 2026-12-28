@@ -16,6 +16,8 @@ import sys
 sys.dont_write_bytecode = True
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
 ROOT = Path.home() / ".local/share/orca-zotero"
 ADDRESS = str(ROOT / "read.sock")
@@ -37,6 +39,7 @@ def same_uid(peer):
 def serve():
     """Run on the remote SSH host over the plugin's dedicated SSH stdio channel."""
     import fcntl
+    import time
 
     os.umask(0o077)
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -44,7 +47,15 @@ def serve():
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise RuntimeError("Unsafe relay directory")
     with (ROOT / "session.lock").open("a") as lock, socket.socket(socket.AF_UNIX) as server:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        deadline = time.monotonic() + 4.0
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.15)
         Path(ADDRESS).unlink(missing_ok=True)
         server.bind(ADDRESS)
         os.chmod(ADDRESS, 0o600)
@@ -254,6 +265,14 @@ def main():
     search.add_argument("--direction", choices=["asc", "desc"])
     search.add_argument("--start", type=int)
     commands.add_parser("item", help="Get item metadata, abstract and PDF attachment keys").add_argument("key")
+    exp = commands.add_parser("export", help="Export item citation in BibTeX or RIS format")
+    exp.add_argument("key", help="8-character item key")
+    exp.add_argument("--format", default="bibtex", choices=["bibtex", "ris"])
+    notes = commands.add_parser("notes", help="List child notes on an item")
+    notes.add_argument("key", help="8-character parent item key")
+    notes.add_argument("--include-trashed", action="store_true", dest="includeTrashed")
+    ltrash = commands.add_parser("list-trash", help="List items currently in Zotero Trash")
+    ltrash.add_argument("--start", type=int)
     marks = commands.add_parser("annotations", help="List PDF highlights, underlines and comments")
     marks.add_argument("key", help="PDF attachment key")
     marks.add_argument("--start", type=int)
@@ -263,10 +282,28 @@ def main():
     text.add_argument("--page", type=int, help="First page (1-based)")
     text.add_argument("--count", type=int, help="Number of pages (1-12)")
 
+    gdump = commands.add_parser("graph-dump", help="Export compact paper metadata, abstracts and related links for knowledge graph analysis")
+    gdump.add_argument("--collection", help="8-character collection key")
+    gdump.add_argument("--descendants", action="store_true", help="Include sub-collections")
+    gdump.add_argument("--limit", type=int, help="Max papers (1-160)")
+
+    gsave = commands.add_parser("graph-save", help="Save an AI-analyzed knowledge graph JSON into Zotero for Orca")
+    gsave.add_argument("--collection", help="8-character collection key (omit for whole library)")
+    gsave.add_argument("--file", help="Path to graph JSON file (defaults to reading JSON from stdin)")
+
     # Write commands
     mkcol = commands.add_parser("create-collection", help="Create a new collection folder")
     mkcol.add_argument("name", help="Collection name")
     mkcol.add_argument("--parent", help="Optional parent collection key")
+
+    updcol = commands.add_parser("update-collection", help="Rename and/or reparent an existing collection")
+    updcol.add_argument("key", help="8-character collection key")
+    updcol.add_argument("--name", help="New collection name")
+    updcol.add_argument("--parent", help="New parent collection key, or 'none' to move to library root")
+
+    delcol = commands.add_parser("delete-collection", help="Delete a collection (empty by default; use --force if non-empty)")
+    delcol.add_argument("key", help="8-character collection key")
+    delcol.add_argument("--force", action="store_true", help="Delete even if the collection or its subcollections contain items")
 
     add = commands.add_parser("add-item", help="Create a new paper/article item")
     add.add_argument("--title", required=True)
@@ -284,20 +321,47 @@ def main():
     upd = commands.add_parser("update-item", help="Update an existing item's metadata, tags or collections")
     upd.add_argument("key", help="8-character item key")
     upd.add_argument("--title")
+    upd.add_argument("--author", action="append", dest="authors", help="Replace authors/creators (repeatable)")
     upd.add_argument("--abstract")
     upd.add_argument("--doi")
     upd.add_argument("--date")
     upd.add_argument("--publication")
     upd.add_argument("--url")
     upd.add_argument("--tag", action="append", dest="tags", help="Replace all tags (repeatable)")
+    upd.add_argument("--clear-tags", action="store_true", dest="clearTags", help="Remove all tags")
     upd.add_argument("--add-tag", action="append", dest="addTags", help="Add tag (repeatable)")
     upd.add_argument("--remove-tag", action="append", dest="removeTags", help="Remove tag (repeatable)")
     upd.add_argument("--collection", action="append", dest="collections", help="Replace collections (repeatable)")
+    upd.add_argument("--clear-collections", action="store_true", dest="clearCollections", help="Remove from all collections")
     upd.add_argument("--add-collection", action="append", dest="addCollections", help="Add to collection (repeatable)")
     upd.add_argument("--remove-collection", action="append", dest="removeCollections", help="Remove from collection (repeatable)")
 
     commands.add_parser("trash-item", help="Move an item to Zotero Trash (restorable)").add_argument("key")
     commands.add_parser("restore-item", help="Restore an item from Zotero Trash").add_argument("key")
+
+    add_note = commands.add_parser("add-note", help="Add a child note to an item")
+    add_note.add_argument("key", help="8-character parent item key")
+    add_note.add_argument("--text", help="Plain-text note body")
+    add_note.add_argument("--file", dest="noteFile", help="Read note body from a local UTF-8 text file")
+    add_note.add_argument("--tag", action="append", dest="tags", help="Tag (repeatable)")
+
+    upd_note = commands.add_parser("update-note", help="Update an existing note's text or tags")
+    upd_note.add_argument("key", help="8-character note key")
+    upd_note.add_argument("--text", help="New plain-text note body")
+    upd_note.add_argument("--file", dest="noteFile", help="Read new note body from a local UTF-8 text file")
+    upd_note.add_argument("--tag", action="append", dest="tags", help="Replace all tags (repeatable)")
+    upd_note.add_argument("--clear-tags", action="store_true", dest="clearTags", help="Remove all tags")
+
+    commands.add_parser("trash-note", help="Move a note to Zotero Trash (restorable)").add_argument("key")
+    commands.add_parser("restore-note", help="Restore a note from Zotero Trash").add_argument("key")
+
+    add_rel = commands.add_parser("add-related", help="Link two items as bidirectional Related items")
+    add_rel.add_argument("keyA", help="First 8-character item key")
+    add_rel.add_argument("keyB", help="Second 8-character item key")
+
+    rem_rel = commands.add_parser("remove-related", help="Unlink two Related items bidirectionally")
+    rem_rel.add_argument("keyA", help="First 8-character item key")
+    rem_rel.add_argument("keyB", help="Second 8-character item key")
 
     att = commands.add_parser("attach-pdf", help="Upload and attach a PDF file to an existing item")
     att.add_argument("key", help="8-character parent item key")
@@ -333,11 +397,22 @@ def main():
 
     ns = parser.parse_args()
     cmd_map = {
+        "list-trash": "listTrash",
+        "graph-dump": "graphDump",
+        "graph-save": "graphSave",
         "create-collection": "createCollection",
+        "update-collection": "updateCollection",
+        "delete-collection": "deleteCollection",
         "add-item": "addItem",
         "update-item": "updateItem",
         "trash-item": "trashItem",
         "restore-item": "restoreItem",
+        "add-note": "addNote",
+        "update-note": "updateNote",
+        "trash-note": "trashNote",
+        "restore-note": "restoreNote",
+        "add-related": "addRelated",
+        "remove-related": "removeRelated",
         "add-annotation": "addAnnotation",
         "update-annotation": "updateAnnotation",
         "trash-annotation": "trashAnnotation",
@@ -348,13 +423,58 @@ def main():
         print(json.dumps(upload_pdf(ns.lib, ns.key, ns.pdf), ensure_ascii=False))
         return
 
+    if ns.cmd == "graph-save":
+        raw_text = Path(ns.file).read_text(encoding="utf-8") if ns.file else sys.stdin.read()
+        graph_obj = json.loads(raw_text)
+        payload = {"op": "graphSave", "lib": ns.lib, "graph": graph_obj}
+        if ns.collection:
+            payload["collection"] = ns.collection
+        print(json.dumps(rpc(payload), ensure_ascii=False))
+        return
+
     pdf_to_attach = getattr(ns, "pdf", None)
     args = {
         k: v
         for k, v in vars(ns).items()
-        if k not in ("cmd", "pdf") and v is not None and v is not False
+        if k not in ("cmd", "pdf", "clearTags", "clearCollections", "noteFile")
+        and v is not None
+        and v is not False
     }
     args["op"] = cmd_map.get(ns.cmd, ns.cmd)
+
+    if ns.cmd == "update-collection":
+        if ns.parent is not None:
+            if ns.parent.strip().lower() == "none" or ns.parent.strip() == "":
+                args["parent"] = False
+        if "name" not in args and "parent" not in args:
+            raise ValueError("Provide --name and/or --parent to update a collection")
+
+    if ns.cmd == "update-item":
+        if getattr(ns, "clearTags", False):
+            if ns.tags is not None:
+                raise ValueError("Cannot combine --clear-tags with --tag")
+            args["tags"] = []
+        if getattr(ns, "clearCollections", False):
+            if ns.collections is not None:
+                raise ValueError("Cannot combine --clear-collections with --collection")
+            args["collections"] = []
+
+    if ns.cmd in ("add-note", "update-note"):
+        note_file = getattr(ns, "noteFile", None)
+        if ns.text is not None and note_file is not None:
+            raise ValueError("Specify either --text or --file, not both")
+        if note_file is not None:
+            args["text"] = Path(note_file).expanduser().read_text(encoding="utf-8")
+        if ns.cmd == "add-note" and "text" not in args:
+            raise ValueError("Provide --text or --file for the note")
+        if ns.cmd == "update-note":
+            if getattr(ns, "clearTags", False):
+                if ns.tags is not None:
+                    raise ValueError("Cannot combine --clear-tags with --tag")
+                args["tags"] = []
+            if "text" not in args and "tags" not in args:
+                raise ValueError("Provide --text, --file, --tag, or --clear-tags")
+
     if args["op"] == "addAnnotation":
         args["rects"] = json.loads(args["rects"])
 

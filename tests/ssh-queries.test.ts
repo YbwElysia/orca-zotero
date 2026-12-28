@@ -75,6 +75,25 @@ test('bridge queries support read & write ops, enforce remoteWrite/remoteBridge 
         return { data: pdfBuf.subarray(q.offset).toString('base64') }
       case 'createCollection':
         return { key: 'NEWCOL01' }
+      case 'updateCollection':
+        return { ok: true }
+      case 'deleteCollection':
+        return { ok: true, key: q.key, deletedSubcollections: 2 }
+      case 'export':
+        return { text: `@article{test,\n  title={Attention}\n}` }
+      case 'notes':
+        return { notes: [{ key: 'NOTE1234', version: 2, parentItem: q.key, html: '<p>Hi</p>', text: 'Hi', tags: [] }] }
+      case 'note':
+        return { key: 'NEWNOT01' }
+      case 'updateNote':
+      case 'trashNote':
+      case 'restoreNote':
+        return { ok: true }
+      case 'addRelated':
+      case 'removeRelated':
+        return { ok: true, keyA: q.keyA, keyB: q.keyB, changed: true }
+      case 'listTrash':
+        return { total: 1, items: [{ key: 'TRASH001', title: 'Trashed Paper' }] }
       case 'importPaper':
       case 'article':
         return { key: 'NEWITM01' }
@@ -153,12 +172,56 @@ test('bridge queries support read & write ops, enforce remoteWrite/remoteBridge 
   await query({
     op: 'updateItem',
     key: 'ITEM1234',
+    authors: ['Ashish Vaswani'],
     addTags: ['new-tag'],
     removeTags: ['old-tag'],
     addCollections: ['NEWCOL01'],
   })
+  assert.deepEqual(seen.at(-1).authors, ['Ashish Vaswani'])
   assert.deepEqual(seen.at(-1).tags, ['#topic/NLP', 'new-tag'])
   assert.deepEqual(seen.at(-1).collections, ['COLL1234', 'NEWCOL01'])
+
+  await query({ op: 'updateItem', key: 'ITEM1234', tags: [], collections: [] })
+  assert.deepEqual(seen.at(-1).tags, [])
+  assert.deepEqual(seen.at(-1).collections, [])
+
+  // New collection management ops
+  const updCol = await query({ op: 'updateCollection', key: 'NEWCOL01', name: 'Renamed', parent: 'none' })
+  assert.deepEqual(updCol, { ok: true, library: 'users/0', key: 'NEWCOL01', name: 'Renamed', parent: '' })
+  assert.equal(seen.at(-1).parent, false)
+
+  const delCol = await query({ op: 'deleteCollection', key: 'NEWCOL01', force: true })
+  assert.deepEqual(delCol, { ok: true, library: 'users/0', key: 'NEWCOL01', deletedSubcollections: 2 })
+  assert.equal(seen.at(-1).confirmDelete, true)
+  assert.equal(seen.at(-1).force, true)
+
+  // Export, notes CRUD, related links, and trash listing
+  const exp = await query({ op: 'export', key: 'ITEM1234', format: 'bibtex' })
+  assert.equal(exp.format, 'bibtex')
+  assert.ok(exp.text.includes('@article'))
+  await assert.rejects(query({ op: 'export', key: 'ITEM1234', format: 'invalid' }))
+
+  const notesList = await query({ op: 'notes', key: 'ITEM1234' })
+  assert.equal(notesList.notes[0].key, 'NOTE1234')
+  const newNote = await query({ op: 'addNote', key: 'ITEM1234', text: 'Summary', tags: ['t1'] })
+  assert.equal(newNote.key, 'NEWNOT01')
+  assert.deepEqual(seen.at(-1).tags, ['t1'])
+  await query({ op: 'updateNote', key: 'NOTE1234', text: 'Updated', tags: [] })
+  assert.deepEqual(seen.at(-1).tags, [])
+  await query({ op: 'trashNote', key: 'NOTE1234' })
+  assert.equal(seen.at(-1).confirmTrash, true)
+  await query({ op: 'restoreNote', key: 'NOTE1234' })
+  assert.equal(seen.at(-1).op, 'restoreNote')
+
+  const relAdd = await query({ op: 'addRelated', keyA: 'ITEM1234', keyB: 'ITEM5678' })
+  assert.equal(relAdd.ok, true)
+  await assert.rejects(query({ op: 'addRelated', keyA: 'ITEM1234', keyB: 'ITEM1234' }))
+  await query({ op: 'removeRelated', keyA: 'ITEM1234', keyB: 'ITEM5678' })
+  assert.equal(seen.at(-1).op, 'removeRelated')
+
+  const trashedList = await query({ op: 'listTrash', start: 0 })
+  assert.equal(trashedList.total, 1)
+  assert.equal(trashedList.items[0].key, 'TRASH001')
 
   await query({ op: 'trashItem', key: 'ITEM1234' })
   assert.equal(seen.at(-1).confirmTrash, true)
@@ -207,8 +270,21 @@ test('bridge queries support read & write ops, enforce remoteWrite/remoteBridge 
   assert.equal(roStatus.readOnly, true)
   assert.equal(roStatus.writable, false)
   await assert.rejects(query({ op: 'createCollection', name: 'Blocked' }), /remoteWrite/)
+  await assert.rejects(query({ op: 'updateCollection', key: 'COLL1234', name: 'Blocked' }), /remoteWrite/)
+  await assert.rejects(query({ op: 'deleteCollection', key: 'COLL1234' }), /remoteWrite/)
   await assert.rejects(query({ op: 'addItem', title: 'Blocked' }), /remoteWrite/)
+  await assert.rejects(query({ op: 'addNote', key: 'ITEM1234', text: 'Blocked' }), /remoteWrite/)
+  await assert.rejects(query({ op: 'updateNote', key: 'NOTE1234', text: 'Blocked' }), /remoteWrite/)
+  await assert.rejects(query({ op: 'trashNote', key: 'NOTE1234' }), /remoteWrite/)
+  await assert.rejects(query({ op: 'restoreNote', key: 'NOTE1234' }), /remoteWrite/)
+  await assert.rejects(query({ op: 'addRelated', keyA: 'ITEM1234', keyB: 'ITEM5678' }), /remoteWrite/)
+  await assert.rejects(query({ op: 'removeRelated', keyA: 'ITEM1234', keyB: 'ITEM5678' }), /remoteWrite/)
   await assert.rejects(query({ op: 'attachPdf', key: 'ITEM1234', pdf: stg }), /remoteWrite/)
+  await assert.rejects(query({ op: 'graphSave', graph: { summary: 'x', clusters: [], edges: [], gaps: [] } }), /remoteWrite/)
+  // Read-only new ops remain accessible when remoteWrite is disabled
+  assert.equal((await query({ op: 'export', key: 'ITEM1234', format: 'ris' })).format, 'ris')
+  assert.equal((await query({ op: 'notes', key: 'ITEM1234' })).notes.length, 1)
+  assert.equal((await query({ op: 'listTrash' })).total, 1)
 
   perms.remoteBridge = false
   await assert.rejects(query({ op: 'status' }), /remoteBridge/)

@@ -240,8 +240,8 @@ export function createHeadlessUI({ call, report, onReconnected }) {
       autoCheck,
       document.createTextNode(
         t(
-          ' 未检测到 Zotero 时，自动以无界面后台（--headless）启动',
-          ' Auto-start Zotero in --headless mode when not running',
+          ' 启动 Orca 时若未检测到 Zotero，自动以无界面后台（--headless）启动',
+          ' Auto-start Zotero in --headless mode on Orca startup when not running',
         ),
       ),
     )

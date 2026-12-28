@@ -511,6 +511,24 @@ export function readingBridge(opts = {}) {
       }
       return store.save(p)
     }
+    if (q.op === 'readingGraphPrompt') {
+      check(q.confirm === true, '仅在明确确认后发送图谱分析任务')
+      const body = text(q.prompt || '', 8000)
+      check(body, '提示词不能为空')
+      const p = await store.load()
+      check(p.chat, '请先在「设置 → 对话与模型」选择接收任务的 Orca 对话')
+      const resolved = await resolveHost(p.host, signal)
+      const openChats = await chats(signal, resolved.id, resolved.label)
+      const base = openChats.find((c) => c.id === p.chat)
+      check(base, '原对话已关闭，请在「对话设置」重新选择')
+      const dest = await resolveDestinationChat(
+        { base, openChats, resolved, route: p.explain, focus: true },
+        signal,
+      )
+      const result = await run(['send', 'orca_session_id:' + dest.id, body], signal, resolved.id)
+      check(result.accepted !== false, 'Orca 没有接受消息，请检查目标对话')
+      return { target: dest.name, chat: dest.id, reused: dest.reused }
+    }
     if (q.op === 'readingPaperChat') {
       check(q.confirm === true, '仅在明确发送后提交选段')
       const p = await store.load()

@@ -1,9 +1,10 @@
 // Manage the generic Orca-matched SSH bridge lifecycle, configuration, and skill sync.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { accessSync, constants as fsConstants } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import {
@@ -23,6 +24,54 @@ export const sessionFile = (dir = defaultBridgeDir) => join(dir, 'session.json')
 const statusFile = (dir = defaultBridgeDir) => join(dir, 'status.json')
 const configFile = (dir = defaultBridgeDir) => join(dir, 'config.json')
 const currentServiceEntry = fileURLToPath(new URL('./service.mjs', import.meta.url))
+
+function defaultExists(path) {
+  try {
+    accessSync(path, fsConstants.F_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function resolveNodeExecutable({
+  execPath = process.execPath,
+  versions = process.versions,
+  platform = process.platform,
+  env = process.env,
+  exists = defaultExists,
+} = {}) {
+  const bin = platform === 'win32' ? 'node.exe' : 'node'
+  // Only reuse process.execPath when running inside a genuine Node.js binary,
+  // never inside Electron or Orca's Bun AOT runtime (orca-runtime.exe).
+  if (
+    typeof execPath === 'string' &&
+    !versions?.electron &&
+    !versions?.bun &&
+    /^node(?:\.exe)?$/i.test(basename(execPath))
+  ) {
+    return execPath
+  }
+  const rawPath = env.PATH || env.Path || ''
+  for (const dir of rawPath.split(platform === 'win32' ? ';' : ':')) {
+    const trimmed = dir.trim().replace(/^"(.*)"$/, '$1')
+    if (!trimmed) continue
+    const candidate = join(trimmed, bin)
+    if (exists(candidate)) return candidate
+  }
+  const fallbacks =
+    platform === 'win32'
+      ? [
+          join(env.ProgramFiles || 'C:\\Program Files', 'nodejs', 'node.exe'),
+          join(env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'nodejs', 'node.exe'),
+          env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Programs', 'nodejs', 'node.exe') : '',
+        ]
+      : ['/opt/homebrew/bin/node', '/usr/local/bin/node', '/usr/bin/node']
+  for (const candidate of fallbacks.filter(Boolean)) {
+    if (exists(candidate)) return candidate
+  }
+  return bin
+}
 
 async function writeAtomic(path, data) {
   const tmp = `${path}.${randomUUID()}.tmp`
@@ -53,6 +102,12 @@ function cleanConfig(raw = {}) {
   return { hostId, hostName, sshAlias, environmentId, autoConnect, installedPaths }
 }
 
+export function isPermanentBridgeError(message = '') {
+  return /主机指纹未确认|免密认证失败|无法解析该主机名|缺少 python3|未找到 Node\.js|host key verification failed|permission denied|publickey|could not resolve hostname/i.test(
+    String(message || ''),
+  )
+}
+
 export function createBridgeController({
   dir = defaultBridgeDir,
   home = homedir(),
@@ -66,6 +121,9 @@ export function createBridgeController({
   spawnWorker,
 } = {}) {
   let changing = false
+  let manualStopped = false
+  let pausedError = ''
+  const syncedAliases = new Set()
 
   async function loadConfig() {
     try {
@@ -128,20 +186,34 @@ export function createBridgeController({
   }
 
   async function stopBridge() {
+    let oldPid = null
+    try {
+      const data = JSON.parse(await readFile(statusFile(dir), 'utf8'))
+      if (Number.isSafeInteger(data.pid) && data.pid > 0 && data.pid !== process.pid) oldPid = data.pid
+    } catch {}
     await rm(sessionFile(dir), { force: true }).catch(() => {})
-    for (let i = 0; i < 12; i++) {
+    if (oldPid) {
+      try {
+        process.kill(oldPid, 'SIGTERM')
+      } catch {}
+    }
+    for (let i = 0; i < 15; i++) {
       await sleep(150)
+      if (oldPid) {
+        try {
+          process.kill(oldPid, 0)
+          continue
+        } catch {
+          oldPid = null
+        }
+      }
       const live = await readLiveState()
       if (live.status === 'offline' || live.status === 'failed') break
     }
   }
 
   function defaultSpawnWorker(sessionId, sshAlias) {
-    const node = process.versions.electron
-      ? process.platform === 'win32'
-        ? 'node.exe'
-        : 'node'
-      : process.execPath
+    const node = resolveNodeExecutable()
     const entry = fileURLToPath(new URL('./service.mjs', import.meta.url))
     const env = Object.fromEntries(
       Object.entries(process.env).filter(([name]) =>
@@ -188,7 +260,10 @@ export function createBridgeController({
     if (syncSkill) {
       const deployed = await deploySkill(targetAlias, { signal })
       installedPaths = deployed.installed
+      syncedAliases.add(targetAlias)
     }
+    manualStopped = false
+    pausedError = ''
     await saveConfig({
       hostId: targetHostId,
       hostName: targetHostName,
@@ -216,21 +291,35 @@ export function createBridgeController({
     })
 
     let failed = false
+    let spawnErr = ''
     const worker = (spawnWorker || defaultSpawnWorker)(id, targetAlias, dir)
-    worker?.once?.('error', () => {
+    worker?.once?.('error', (err) => {
       failed = true
+      spawnErr =
+        err?.code === 'ENOENT'
+          ? '未找到 Node.js（node），请确认本机已安装 Node.js 并加入 PATH。'
+          : err?.message
+            ? `SSH 桥接进程启动失败：${err.message}`
+            : ''
     })
     for (let i = 0; i < 60; i++) {
       await sleep(250)
       const current = await readLiveState()
-      if (current.status !== 'connecting') return fullStatus(signal)
+      if (current.status !== 'connecting') {
+        if (current.status === 'failed' && isPermanentBridgeError(current.error)) {
+          pausedError = current.error
+        }
+        return fullStatus(signal)
+      }
       if (failed || (worker && worker.exitCode !== null && worker.exitCode !== undefined)) {
+        const finalError = current.error || spawnErr || 'SSH 桥接进程启动失败。'
+        if (isPermanentBridgeError(finalError)) pausedError = finalError
         await publishStatus(dir, {
           id,
           status: 'failed',
           sshAlias: targetAlias,
           hostName: targetHostName,
-          error: current.error || 'SSH 桥接进程启动失败。',
+          error: finalError,
         })
         return fullStatus(signal)
       }
@@ -252,13 +341,18 @@ export function createBridgeController({
 
   async function maybeAutoConnect(signal) {
     if (changing) return
+    changing = true
     try {
       await allowed(['remoteBridge'], 'en')
       const config = await loadConfig()
       const live = await readLiveState()
       const stale = ['online', 'connecting'].includes(live.status) && live.serviceEntry !== currentServiceEntry
       if (['online', 'connecting'].includes(live.status) && !stale) return
-      if (!stale && (!config.autoConnect || !config.sshAlias)) return
+      if (!stale && (manualStopped || pausedError || !config.autoConnect || !config.sshAlias)) return
+      if (!stale && live.status === 'failed' && isPermanentBridgeError(live.error)) {
+        pausedError = live.error
+        return
+      }
       const targetAlias = stale ? live.activeAlias || config.sshAlias : config.sshAlias
       if (!targetAlias) return
       const hosts = await getHosts(signal).catch(() => [])
@@ -267,8 +361,12 @@ export function createBridgeController({
       )
       // Auto-connect only when the matched SSH host is currently connected in Orca.
       if (!stale && hosts.length && match && !match.connected) return
-      await startBridge({ ...config, sshAlias: targetAlias, syncSkill: true, forceRestart: stale }, signal, 'en')
-    } catch {}
+      const shouldSync = stale || !syncedAliases.has(targetAlias) || !config.installedPaths?.length
+      await startBridge({ ...config, sshAlias: targetAlias, syncSkill: shouldSync, forceRestart: stale }, signal, 'en')
+    } catch {
+    } finally {
+      changing = false
+    }
   }
 
   async function handle(q, { signal } = {}) {
@@ -276,6 +374,8 @@ export function createBridgeController({
     if (q.op === 'bridgeStatus') return fullStatus(signal, { includeHosts: q.includeHosts !== false })
     if (q.op === 'bridgeSave') {
       if (q.confirm !== true) throw Error('请在远程 SSH 设置中确认保存')
+      if (q.config?.autoConnect === true) manualStopped = false
+      pausedError = ''
       await saveConfig(q.config || {})
       return fullStatus(signal)
     }
@@ -293,6 +393,7 @@ export function createBridgeController({
     changing = true
     try {
       if (q.op === 'bridgeStop') {
+        manualStopped = true
         await stopBridge()
         return fullStatus(signal)
       }
@@ -304,6 +405,7 @@ export function createBridgeController({
         const live = await readLiveState()
         const wasActive = ['online', 'connecting'].includes(live.status) && live.activeAlias === targetAlias
         const deployed = await deploySkill(targetAlias, { signal })
+        syncedAliases.add(targetAlias)
         await saveConfig({
           ...(q.hostId !== undefined ? { hostId: q.hostId } : {}),
           ...(q.hostName !== undefined ? { hostName: q.hostName } : {}),
@@ -339,11 +441,13 @@ export function createBridgeController({
           await stopBridge()
         }
         const removed = await removeRemoteSkill(targetAlias, { signal })
+        syncedAliases.delete(targetAlias)
         await saveConfig({ installedPaths: [] })
         return { ...(await fullStatus(signal)), removedPaths: removed.removed }
       }
       if (q.op === 'bridgeStart') {
         if (q.confirm !== true) throw Error('请确认连接远程 SSH 主机')
+        pausedError = ''
         return await startBridge(q, signal, lang)
       }
       throw Error('未知的远程桥接操作')
